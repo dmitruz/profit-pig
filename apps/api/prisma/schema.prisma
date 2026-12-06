@@ -1,0 +1,200 @@
+// PROFIT Pig — PostgreSQL schema (MVP tables).
+// Source: kerdava-hq/PROFIT docs/livestock/pigs/database/schema.md, adapted from MySQL to PostgreSQL.
+// Money and precision-sensitive values use Decimal; timestamps are timestamptz (UTC).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum FarmRole {
+  owner
+  manager
+  analyst
+  viewer
+}
+
+enum CostType {
+  fixed
+  variable
+  mixed
+  unclassified
+}
+
+enum SaleCategory {
+  piglet
+  sow
+  other
+}
+
+enum ImportStatus {
+  uploaded
+  validated
+  committed
+  failed
+}
+
+model User {
+  id           BigInt   @id @default(autoincrement())
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  name         String   @db.VarChar(150)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  ownedFarms Farm[]
+  farmAccess UserFarmAccess[]
+  imports    Import[]
+
+  @@map("users")
+}
+
+model Farm {
+  id          BigInt   @id @default(autoincrement())
+  ownerId     BigInt   @map("owner_id")
+  name        String   @db.VarChar(200)
+  countryCode String?  @map("country_code") @db.Char(2)
+  currency    String   @default("EUR") @db.Char(3)
+  sowCapacity Int?     @map("sow_capacity")
+  boarCount   Int?     @map("boar_count")
+  farmType    String   @default("sow_to_weaner") @map("farm_type") @db.VarChar(50)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner            User               @relation(fields: [ownerId], references: [id])
+  access           UserFarmAccess[]
+  weeklyProduction WeeklyProduction[]
+  expenses         Expense[]
+  sales            Sale[]
+  imports          Import[]
+
+  @@index([ownerId])
+  @@map("farms")
+}
+
+model UserFarmAccess {
+  id        BigInt   @id @default(autoincrement())
+  farmId    BigInt   @map("farm_id")
+  userId    BigInt   @map("user_id")
+  role      FarmRole
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, userId])
+  @@index([userId, farmId])
+  @@map("user_farm_access")
+}
+
+model WeeklyProduction {
+  id                     BigInt   @id @default(autoincrement())
+  farmId                 BigInt   @map("farm_id")
+  isoYear                Int      @map("iso_year") @db.SmallInt
+  isoWeek                Int      @map("iso_week") @db.SmallInt
+  weekStart              DateTime @map("week_start") @db.Date
+  farrowings             Int      @default(0)
+  inseminations          Int      @default(0)
+  pregnantSows           Int?     @map("pregnant_sows")
+  sowInventory           Int?     @map("sow_inventory")
+  deadSows               Int      @default(0) @map("dead_sows")
+  culledSowsSold         Int      @default(0) @map("culled_sows_sold")
+  pigletsBorn            Int      @default(0) @map("piglets_born")
+  deadPiglets0To8        Int      @default(0) @map("dead_piglets_0_8")
+  pigletsWeaned          Int      @default(0) @map("piglets_weaned")
+  deadWeaners9To35       Int      @default(0) @map("dead_weaners_9_35")
+  pigletsSold            Int      @default(0) @map("piglets_sold")
+  openingWeanerInventory Int?     @map("opening_weaner_inventory")
+  closingWeanerInventory Int?     @map("closing_weaner_inventory")
+  sourceImportId         BigInt?  @map("source_import_id")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  farm         Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  sourceImport Import? @relation(fields: [sourceImportId], references: [id])
+
+  @@unique([farmId, isoYear, isoWeek])
+  @@map("weekly_production")
+}
+
+model ExpenseCategory {
+  id       BigInt   @id @default(autoincrement())
+  code     String   @unique @db.VarChar(50)
+  name     String   @db.VarChar(120)
+  costType CostType @default(unclassified) @map("cost_type")
+  isActive Boolean  @default(true) @map("is_active")
+
+  expenses Expense[]
+
+  @@map("expense_categories")
+}
+
+model Expense {
+  id             BigInt    @id @default(autoincrement())
+  farmId         BigInt    @map("farm_id")
+  categoryId     BigInt    @map("category_id")
+  periodStart    DateTime  @map("period_start") @db.Date
+  periodEnd      DateTime? @map("period_end") @db.Date
+  amount         Decimal   @db.Decimal(14, 2)
+  currency       String    @db.Char(3)
+  description    String?   @db.VarChar(255)
+  notes          String?
+  sourceImportId BigInt?   @map("source_import_id")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  farm         Farm            @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  category     ExpenseCategory @relation(fields: [categoryId], references: [id])
+  sourceImport Import?         @relation(fields: [sourceImportId], references: [id])
+
+  @@index([farmId, periodStart])
+  @@index([farmId, categoryId, periodStart])
+  @@map("expenses")
+}
+
+model Sale {
+  id             BigInt       @id @default(autoincrement())
+  farmId         BigInt       @map("farm_id")
+  saleDate       DateTime?    @map("sale_date") @db.Date
+  periodStart    DateTime?    @map("period_start") @db.Date
+  category       SaleCategory
+  quantity       Int
+  avgWeightKg    Decimal?     @map("avg_weight_kg") @db.Decimal(10, 2)
+  pricePerHead   Decimal?     @map("price_per_head") @db.Decimal(12, 2)
+  totalAmount    Decimal      @map("total_amount") @db.Decimal(14, 2)
+  currency       String       @db.Char(3)
+  sourceImportId BigInt?      @map("source_import_id")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  farm         Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  sourceImport Import? @relation(fields: [sourceImportId], references: [id])
+
+  @@index([farmId, saleDate])
+  @@map("sales")
+}
+
+model Import {
+  id               BigInt       @id @default(autoincrement())
+  farmId           BigInt       @map("farm_id")
+  uploadedBy       BigInt       @map("uploaded_by")
+  fileName         String       @map("file_name") @db.VarChar(255)
+  fileType         String       @map("file_type") @db.VarChar(20)
+  status           ImportStatus @default(uploaded)
+  validationReport Json?        @map("validation_report")
+  fileChecksum     String?      @map("file_checksum") @db.VarChar(128)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  committedAt      DateTime?    @map("committed_at") @db.Timestamptz(3)
+
+  farm             Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  uploader         User               @relation(fields: [uploadedBy], references: [id])
+  weeklyProduction WeeklyProduction[]
+  expenses         Expense[]
+  sales            Sale[]
+
+  @@index([farmId, createdAt])
+  @@map("imports")
+}
