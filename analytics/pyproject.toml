@@ -1,0 +1,21 @@
+[project]
+name = "profit-analytics"
+version = "0.1.0"
+description = "PROFIT Pig analytics: KPI calculations, data validation and imports"
+requires-python = ">=3.11"
+dependencies = [
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["profit_analytics*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
