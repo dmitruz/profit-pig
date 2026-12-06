@@ -1,17 +1,17 @@
-name: analytics
+name: intelligence
 
 on:
   push:
-    paths: ["analytics/**", ".github/workflows/analytics.yml"]
+    paths: ["workers/intelligence/**", ".github/workflows/intelligence.yml"]
   pull_request:
-    paths: ["analytics/**", ".github/workflows/analytics.yml"]
+    paths: ["workers/intelligence/**", ".github/workflows/intelligence.yml"]
 
 jobs:
   test:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: analytics
+        working-directory: workers/intelligence
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

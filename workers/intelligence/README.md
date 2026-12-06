@@ -1,4 +1,4 @@
-# analytics
+# workers/intelligence
 
 Authoritative Python implementation of PROFIT Pig business formulas.
 

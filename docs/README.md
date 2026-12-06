@@ -4,11 +4,19 @@ Source design documents are maintained in the PROFIT docs repository (`kerdava-h
 
 - `Architecture.md` — system architecture, components, data flows, API boundaries
 - `Kpi_definition.md` — KPI formulas, 2025 reference results, reconciliation rules, scenario formulas
-- `Schema.md` — logical MySQL schema
+- `Schema.md` — logical schema (written for MySQL)
+
+## Stack decision (2026-12-06)
+
+The pig documents (`docs/livestock/pigs/database/*`) propose MySQL and Express-or-NestJS. This repo follows the
+company-wide accepted stack instead (`docs/engineering/technology-stack.md`): **PostgreSQL, NestJS + Fastify,
+Prisma, Next.js, Python worker**. Type mapping for `Schema.md`: `BIGINT UNSIGNED` -> `bigint`/`BigInt`,
+`DATETIME` -> `timestamptz`, `TINYINT/SMALLINT UNSIGNED` -> `smallint` + CHECK, JSON -> `jsonb`, `DECIMAL` unchanged.
+The pig documents in kerdava-hq/PROFIT should be updated to match.
 
 ## Known data findings (2025 source files)
 
-Found by the analytics importers (`analytics/tests`):
+Found by the importers (`workers/intelligence/tests`):
 
 - `2025_sow_piglet_production.xlsx`: weekly rows sum to **2 872** piglets sold and **2 971** weaned,
   while the period/annual total rows say **2 678** and **2 977**. 9 period/annual total mismatches,

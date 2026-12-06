@@ -8,24 +8,27 @@ see [docs/README.md](docs/README.md).
 
 ## Stack
 
+Follows the accepted PROFIT stack (`kerdava-hq/PROFIT` -> `docs/engineering/technology-stack.md`).
+
 | Part | Tech | Folder | Status |
 |---|---|---|---|
-| Frontend | React + TypeScript (Vite) | `frontend/` | planned |
-| Main API | Node.js (Express or NestJS) | `backend/` | planned |
-| Database | MySQL 8 | `docker-compose.yml` | local dev ready |
-| Analytics | Python 3.11+ (KPI formulas, import validation, scenarios) | `analytics/` | **in progress** |
+| Web | Next.js + React + TypeScript, TanStack Query, Zod, Tailwind, ECharts | `apps/web/` | planned |
+| API | NestJS (Fastify adapter) + Prisma | `apps/api/` | planned |
+| Database | PostgreSQL 17 | `docker-compose.yml` | local dev ready |
+| Intelligence | Python worker: KPI formulas, import validation, scenarios | `workers/intelligence/` | **in progress** |
+| Contracts | Shared TS types / Zod schemas | `packages/contracts/` | planned |
 
-Each business formula has exactly one implementation, in `analytics/`. The API calls it; the frontend only displays results.
+Each business formula has exactly one implementation, in `workers/intelligence/`. The API calls it; the web app only displays results.
 
 ## Quick start
 
 ```bash
 # database
 cp .env.example .env
-docker compose up -d mysql
+docker compose up -d postgres
 
-# analytics
-cd analytics
+# intelligence worker
+cd workers/intelligence
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 pytest
@@ -33,11 +36,11 @@ pytest
 
 ## Roadmap (MVP)
 
-1. [x] Monorepo skeleton, local MySQL, CI
-2. [x] Analytics: production & financial KPIs, reconciliation checks, what-if formulas, Excel importers
-3. [ ] MySQL schema & migrations (users, farms, access, expenses, sales, weekly production, imports)
-4. [ ] Node.js API: auth, farms, farm-level access control
-5. [ ] API: production / expenses / sales, `/kpis`, `/economics` (calls analytics)
+1. [x] Monorepo skeleton, local PostgreSQL, CI
+2. [x] Intelligence worker: production & financial KPIs, reconciliation checks, what-if formulas, Excel importers
+3. [ ] Prisma schema & migrations on PostgreSQL (users, farms, access, expenses, sales, weekly production, imports)
+4. [ ] NestJS API: auth, farms, farm-level access control
+5. [ ] API: production / expenses / sales, `/kpis`, `/economics` (calls the intelligence worker)
 6. [ ] Excel/CSV import flow: upload -> preview & validation report -> commit
-7. [ ] React dashboard: KPI cards with provisional ranges, expense shares, weekly trends
+7. [ ] Next.js dashboard: KPI cards with provisional ranges, expense shares, weekly trends
 8. [ ] What-if scenarios (feed price, piglet price) with saved scenarios
