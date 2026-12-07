@@ -14,6 +14,14 @@ All routes are under `/api/v1`.
 | GET | `/farms` | bearer | Farms the user can access, with role |
 | POST | `/farms` | bearer | Create farm; creator becomes `owner` |
 | GET | `/farms/:farmId` | bearer + farm access | Farm details (404 if no access) |
+| GET | `/expense-categories` | bearer | Active expense categories |
+| GET | `/farms/:farmId/production/weekly?year=` | farm access | Weekly production rows |
+| PUT | `/farms/:farmId/production/weekly/:isoYear/:isoWeek` | owner/manager | Upsert one ISO week (idempotent) |
+| DELETE | `/farms/:farmId/production/weekly/:isoYear/:isoWeek` | owner/manager | Delete a week |
+| GET | `/farms/:farmId/expenses?from=&to=&category=` | farm access | Expenses |
+| POST / PATCH / DELETE | `/farms/:farmId/expenses[/:expenseId]` | owner/manager | Create / update / delete expense |
+| GET | `/farms/:farmId/sales?from=&to=&category=` | farm access | Sales, with quantity × price warnings |
+| POST / PATCH / DELETE | `/farms/:farmId/sales[/:saleId]` | owner/manager | Create / update / delete sale |
 
 ## Key decisions
 
@@ -21,6 +29,9 @@ All routes are under `/api/v1`.
   for the authenticated user. Farms you cannot access return 404 (existence is not revealed).
 - **Passwords:** Node's built-in `scrypt` (N=2^17, r=8, p=1) — no native add-on to compile on Windows.
 - **Ids:** PostgreSQL `bigint`, exposed as strings in JSON.
+- **Money:** decimal strings in JSON (`"5661.00"`), `Decimal` in the database; never binary floats.
+- **Roles:** reads for every role with farm access; writes for `owner` and `manager` only.
+- **Source data is never altered:** mismatches (e.g. quantity × price vs total) are returned as `warnings`.
 - **Validation:** Zod schemas + Nest's `StandardSchemaValidationPipe`; env vars validated at startup.
 - **Tests:** Vitest + Supertest (NestJS 12 default; the PROFIT stack doc names Jest, Vitest is also its web test runner).
 

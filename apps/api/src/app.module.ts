@@ -3,8 +3,11 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config.js';
 import { FarmsModule } from './farms/farms.module.js';
+import { FinanceModule } from './finance/finance.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ProductionModule } from './production/production.module.js';
+import { SalesModule } from './sales/sales.module.js';
 
 @Module({
   imports: [
@@ -12,6 +15,9 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PrismaModule,
     AuthModule,
     FarmsModule,
+    ProductionModule,
+    FinanceModule,
+    SalesModule,
   ],
   controllers: [HealthController],
 })

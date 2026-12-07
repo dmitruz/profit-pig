@@ -1,53 +1,18 @@
-import {
-  FastifyAdapter,
-  type NestFastifyApplication,
-} from '@nestjs/platform-fastify';
-import { Test } from '@nestjs/testing';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import request from 'supertest';
-import { AppModule } from '../src/app.module.js';
-import { PrismaService } from '../src/prisma/prisma.service.js';
-import { setupApp } from '../src/setup-app.js';
-
-try {
-  process.loadEnvFile();
-} catch {
-  // CI provides env vars
-}
-
-// Safety: these tests TRUNCATE tables, so they only run against a database whose name ends in _test.
-const dbName = new URL(
-  process.env['DATABASE_URL'] ?? 'postgresql://x/none',
-).pathname.slice(1);
-if (!dbName.endsWith('_test')) {
-  throw new Error(
-    `Refusing to run e2e tests against database "${dbName}" (name must end with _test)`,
-  );
-}
+import { createTestApp, resetDb } from './helpers.js';
 
 describe('auth + farms (e2e)', () => {
   let app: NestFastifyApplication;
   let http: ReturnType<typeof request>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = setupApp(
-      moduleRef.createNestApplication<NestFastifyApplication>(
-        new FastifyAdapter(),
-      ),
-    );
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
     http = request(app.getHttpServer());
   });
 
   beforeEach(async () => {
-    await app
-      .get(PrismaService)
-      .$executeRawUnsafe(
-        'TRUNCATE users, farms, user_farm_access, imports, weekly_production, expenses, sales RESTART IDENTITY CASCADE',
-      );
+    await resetDb(app);
   });
 
   afterAll(async () => {

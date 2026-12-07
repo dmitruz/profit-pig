@@ -1,5 +1,6 @@
 import {
   CanActivate,
+  createParamDecorator,
   ExecutionContext,
   ForbiddenException,
   Injectable,
@@ -35,13 +36,11 @@ export class FarmAccessGuard implements CanActivate {
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    const req = ctx
-      .switchToHttp()
-      .getRequest<{
-        user: AuthUser;
-        params: Record<string, string>;
-        farm?: FarmContext;
-      }>();
+    const req = ctx.switchToHttp().getRequest<{
+      user: AuthUser;
+      params: Record<string, string>;
+      farm?: FarmContext;
+    }>();
     const farmId = parseId(req.params['farmId'] ?? '');
     if (farmId === null) throw new NotFoundException('Farm not found');
 
@@ -62,3 +61,13 @@ export class FarmAccessGuard implements CanActivate {
     return true;
   }
 }
+
+/** Injects the FarmContext resolved by FarmAccessGuard. */
+export const CurrentFarm = createParamDecorator(
+  (_: unknown, ctx: ExecutionContext): FarmContext => {
+    return ctx.switchToHttp().getRequest<{ farm: FarmContext }>().farm;
+  },
+);
+
+/** Roles that may change farm data. Analysts and viewers are read-only. */
+export const WRITE_ROLES: FarmRole[] = ['owner', 'manager'];

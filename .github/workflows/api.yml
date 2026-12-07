@@ -38,5 +38,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx prisma migrate deploy
+      - run: npx prisma db seed # reference data (expense categories) used by the API
       - run: npm run test:e2e
       - run: npm run build
