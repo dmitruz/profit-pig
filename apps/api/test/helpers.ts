@@ -28,7 +28,7 @@ export async function createTestApp(): Promise<NestFastifyApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();
-  const app = setupApp(
+  const app = await setupApp(
     moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
     ),

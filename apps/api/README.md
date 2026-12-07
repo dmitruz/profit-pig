@@ -24,6 +24,9 @@ All routes are under `/api/v1`.
 | POST / PATCH / DELETE | `/farms/:farmId/sales[/:saleId]` | owner/manager | Create / update / delete sale |
 | GET | `/farms/:farmId/kpis?from=&to=` | farm access | Production KPIs + reconciliation warnings |
 | GET | `/farms/:farmId/economics?from=&to=` | farm access | Financial KPIs (revenue, expenses, surplus, cost per piglet, shares) |
+| POST | `/farms/:farmId/imports?kind=weekly_production` or `?kind=expenses&year=2025` | owner/manager | Upload `.xlsx` (multipart `file`, ≤5 MB) → validation preview |
+| GET | `/farms/:farmId/imports[/:importId]` | farm access | Import history / report with issues and preview |
+| POST | `/farms/:farmId/imports/:importId/commit` | owner/manager | Write validated records (one transaction) |
 | POST | `/farms/:farmId/simulations` | farm access | What-if: `feed_price_change` (`changePct`) or `piglet_price_change` (`changePerPiglet`) |
 
 ## Key decisions
@@ -39,6 +42,10 @@ All routes are under `/api/v1`.
   Responses include the `inputs` and `formulaVersion` used, for traceability. This synchronous call is an
   MVP transport; the PROFIT stack moves it to an SQS worker later.
 - **Missing is not zero:** no weeks or no sales in the period give `null` inputs and `missing_input` KPIs.
+- **Imports (Architecture.md §4):** upload → file signature check (not just the extension) → Python parser
+  builds records + issues → user reviews → commit. Nothing touches farm data before commit. Errors block the
+  commit, warnings do not. Every imported row stores `sourceImportId`. A file already committed (same SHA-256)
+  is refused. Files are stored under `UPLOAD_DIR/<farmId>/<sha256>.xlsx`.
 - **Source data is never altered:** mismatches (e.g. quantity × price vs total) are returned as `warnings`.
 - **Validation:** Zod schemas + Nest's `StandardSchemaValidationPipe`; env vars validated at startup.
 - **Tests:** Vitest + Supertest (NestJS 12 default; the PROFIT stack doc names Jest, Vitest is also its web test runner).

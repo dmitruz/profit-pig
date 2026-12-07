@@ -48,3 +48,26 @@ def test_errors_are_reported_not_raised():
 def test_simulation_needs_baseline():
     resp, code = _call({"command": "simulate", "financial": {}, "scenario": {"type": "feed_price_change", "change_pct": "5"}})
     assert code == 2 and "surplus" in resp["error"]
+
+
+def test_parse_weekly_production_preview(production_xlsx):
+    resp, code = _call({"command": "parse", "kind": "weekly_production", "path": str(production_xlsx)})
+    assert code == 0 and resp["can_commit"]
+    assert len(resp["records"]) == 52
+    assert resp["records"][0]["week_start"] == "2024-12-30"
+    assert any(i["code"] == "total_mismatch" for i in resp["issues"])
+
+
+def test_parse_expenses_preview(expenses_xlsx):
+    resp, code = _call({"command": "parse", "kind": "expenses", "path": str(expenses_xlsx), "year": 2025})
+    assert code == 0
+    assert sum(float(r["amount"]) for r in resp["records"]) == 128071
+    assert resp["records"][0]["month"] == 1
+    assert {i["code"] for i in resp["issues"]} >= {"missing_category", "expense_month_total"}
+
+
+def test_parse_rejects_non_workbook(tmp_path):
+    bad = tmp_path / "x.xlsx"
+    bad.write_text("not a zip")
+    resp, code = _call({"command": "parse", "kind": "weekly_production", "path": str(bad)})
+    assert code == 2 and "Cannot read workbook" in resp["error"]
