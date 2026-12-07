@@ -270,15 +270,13 @@ describe('farm data: production, expenses, sales (e2e)', () => {
         .expect(404);
 
       // grant viewer role directly (membership API comes later)
-      await app
-        .get(PrismaService)
-        .userFarmAccess.create({
-          data: {
-            farmId: BigInt(farmId),
-            userId: BigInt(other.id),
-            role: 'viewer',
-          },
-        });
+      await app.get(PrismaService).userFarmAccess.create({
+        data: {
+          farmId: BigInt(farmId),
+          userId: BigInt(other.id),
+          role: 'viewer',
+        },
+      });
       await http
         .get(`/api/v1/farms/${farmId}/expenses`)
         .set(auth(other.token))

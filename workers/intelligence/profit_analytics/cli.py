@@ -1,0 +1,150 @@
+"""JSON-over-stdio entry point used by the API (apps/api) to run calculations.
+
+    echo '{"command": "kpis", ...}' | python -m profit_analytics.cli
+
+Reads one JSON request from stdin, writes one JSON response to stdout. Interim transport for the
+MVP (Architecture.md allows synchronous calls for small datasets); the same handlers can later sit
+behind an SQS worker without changing the formulas.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import asdict
+from decimal import Decimal, InvalidOperation
+from typing import Any, Callable
+
+from . import FORMULA_VERSION
+from .kpis import FinancialInputs, ProductionTotals, financial_kpis, production_kpis
+from .models import Issue
+from .reconciliation import pre_weaning_balance, weaner_balance
+from .scenarios import feed_price_change, piglet_price_change
+
+
+class RequestError(ValueError):
+    pass
+
+
+def _dec(v: Any, field: str) -> Decimal | None:
+    if v is None:
+        return None
+    try:
+        return Decimal(str(v))
+    except InvalidOperation as e:
+        raise RequestError(f"{field}: not a decimal: {v!r}") from e
+
+
+def _int(v: Any, field: str) -> int | None:
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise RequestError(f"{field}: not an integer: {v!r}")
+    return v
+
+
+def _issue(i: Issue) -> dict[str, Any]:
+    d = asdict(i)
+    d["severity"] = i.severity.value
+    return d
+
+
+def _json_default(o: Any) -> Any:
+    if isinstance(o, Decimal):
+        return str(o)
+    raise TypeError(f"not serialisable: {type(o).__name__}")
+
+
+PRODUCTION_FIELDS = (
+    "farrowings", "inseminations", "piglets_born", "dead_piglets_0_8", "piglets_weaned",
+    "dead_weaners_9_35", "piglets_sold", "dead_sows", "culled_sows_sold",
+)
+
+
+def handle_kpis(req: dict[str, Any]) -> dict[str, Any]:
+    p = req.get("production") or {}
+    totals = ProductionTotals(
+        **{f: _int(p.get(f), f) for f in PRODUCTION_FIELDS},
+        average_sow_inventory=_dec(p.get("average_sow_inventory"), "average_sow_inventory"),
+        sow_inventory_is_estimate=bool(p.get("sow_inventory_is_estimate", True)),
+        total_feed_kg=_dec(p.get("total_feed_kg"), "total_feed_kg"),
+    )
+    issues: list[Issue] = []
+    if None not in (totals.piglets_born, totals.dead_piglets_0_8, totals.piglets_weaned):
+        if i := pre_weaning_balance(totals.piglets_born, totals.dead_piglets_0_8, totals.piglets_weaned):
+            issues.append(i)
+    if None not in (totals.piglets_weaned, totals.dead_weaners_9_35, totals.piglets_sold):
+        if i := weaner_balance(totals.piglets_weaned, totals.dead_weaners_9_35, totals.piglets_sold,
+                               _int(p.get("opening_weaner_inventory"), "opening_weaner_inventory"),
+                               _int(p.get("closing_weaner_inventory"), "closing_weaner_inventory")):
+            issues.append(i)
+    return {"kpis": [k.to_dict() for k in production_kpis(totals)], "issues": [_issue(i) for i in issues]}
+
+
+def _financial_inputs(f: dict[str, Any]) -> FinancialInputs:
+    expenses = {str(k): _dec(v, f"expenses_by_category.{k}") for k, v in (f.get("expenses_by_category") or {}).items()}
+    return FinancialInputs(
+        piglet_sales_revenue=_dec(f.get("piglet_sales_revenue"), "piglet_sales_revenue"),
+        sow_sales_revenue=_dec(f.get("sow_sales_revenue"), "sow_sales_revenue"),
+        other_revenue=_dec(f.get("other_revenue"), "other_revenue"),
+        expenses_by_category=expenses,  # type: ignore[arg-type]
+        piglets_sold=_int(f.get("piglets_sold"), "piglets_sold"),
+        feed_cost=_dec(f.get("feed_cost"), "feed_cost"),
+        feed_kg=_dec(f.get("feed_kg"), "feed_kg"),
+        currency=str(f.get("currency") or "EUR"),
+    )
+
+
+def handle_economics(req: dict[str, Any]) -> dict[str, Any]:
+    return {"kpis": [k.to_dict() for k in financial_kpis(_financial_inputs(req.get("financial") or {}))], "issues": []}
+
+
+def handle_simulate(req: dict[str, Any]) -> dict[str, Any]:
+    fin = _financial_inputs(req.get("financial") or {})
+    kpis = {k.code: k for k in financial_kpis(fin)}
+    surplus = kpis["operating_surplus"].value
+    if surplus is None:
+        raise RequestError("Baseline operating surplus is unavailable (revenue or expenses missing)")
+    s = req.get("scenario") or {}
+    kind = s.get("type")
+    if kind == "feed_price_change":
+        if fin.feed_cost is None:
+            raise RequestError("Baseline feed cost is unavailable")
+        result = feed_price_change(surplus, fin.feed_cost, _dec(s.get("change_pct"), "change_pct"))
+    elif kind == "piglet_price_change":
+        if fin.piglets_sold is None:
+            raise RequestError("Piglets sold is unavailable")
+        result = piglet_price_change(surplus, fin.piglets_sold, _dec(s.get("change_per_piglet"), "change_per_piglet"))
+    else:
+        raise RequestError(f"Unknown scenario type {kind!r}")
+    return {"scenario": asdict(result), "issues": []}
+
+
+HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    "kpis": handle_kpis,
+    "economics": handle_economics,
+    "simulate": handle_simulate,
+}
+
+
+def run(raw: str) -> tuple[dict[str, Any], int]:
+    try:
+        req = json.loads(raw)
+        if not isinstance(req, dict):
+            raise RequestError("Request must be a JSON object")
+        handler = HANDLERS.get(req.get("command"))
+        if handler is None:
+            raise RequestError(f"Unknown command {req.get('command')!r}")
+        return {"ok": True, "formula_version": FORMULA_VERSION, **handler(req)}, 0
+    except (RequestError, json.JSONDecodeError) as e:
+        return {"ok": False, "error": str(e)}, 2
+
+
+def main() -> int:
+    response, code = run(sys.stdin.read())
+    json.dump(response, sys.stdout, default=_json_default)
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
