@@ -13,7 +13,7 @@ Follows the accepted PROFIT stack (`kerdava-hq/PROFIT` -> `docs/engineering/tech
 | Part | Tech | Folder | Status |
 |---|---|---|---|
 | Web | Next.js + React + TypeScript, TanStack Query, Zod, Tailwind, ECharts | `apps/web/` | planned |
-| API | NestJS (Fastify adapter) + Prisma | `apps/api/` | planned |
+| API | NestJS (Fastify adapter) + Prisma | `apps/api/` | auth + farms done |
 | Database | PostgreSQL 17 | `docker-compose.yml` | local dev ready |
 | Intelligence | Python worker: KPI formulas, import validation, scenarios | `workers/intelligence/` | **in progress** |
 | Contracts | Shared TS types / Zod schemas | `packages/contracts/` | planned |
@@ -38,8 +38,8 @@ pytest
 
 1. [x] Monorepo skeleton, local PostgreSQL, CI
 2. [x] Intelligence worker: production & financial KPIs, reconciliation checks, what-if formulas, Excel importers
-3. [ ] Prisma schema & migrations on PostgreSQL (users, farms, access, expenses, sales, weekly production, imports)
-4. [ ] NestJS API: auth, farms, farm-level access control
+3. [x] Prisma schema & migrations on PostgreSQL (users, farms, access, expenses, sales, weekly production, imports)
+4. [x] NestJS API: auth, farms, farm-level access control
 5. [ ] API: production / expenses / sales, `/kpis`, `/economics` (calls the intelligence worker)
 6. [ ] Excel/CSV import flow: upload -> preview & validation report -> commit
 7. [ ] Next.js dashboard: KPI cards with provisional ranges, expense shares, weekly trends
