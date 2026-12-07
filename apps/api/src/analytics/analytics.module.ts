@@ -8,5 +8,6 @@ import { IntelligenceClient } from './intelligence.client.js';
   imports: [FarmsModule],
   controllers: [AnalyticsController],
   providers: [AnalyticsService, IntelligenceClient],
+  exports: [IntelligenceClient],
 })
 export class AnalyticsModule {}

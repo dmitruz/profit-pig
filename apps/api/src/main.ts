@@ -14,7 +14,7 @@ try {
 }
 
 async function bootstrap() {
-  const app = setupApp(
+  const app = await setupApp(
     await NestFactory.create<NestFastifyApplication>(
       AppModule,
       new FastifyAdapter({ logger: false }),

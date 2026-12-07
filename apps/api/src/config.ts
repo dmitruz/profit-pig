@@ -6,6 +6,7 @@ const EnvSchema = z.object({
   JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(3600),
   INTELLIGENCE_PYTHON: z.string().min(1).default('python3'),
   INTELLIGENCE_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  UPLOAD_DIR: z.string().min(1).default('./uploads'),
   PORT: z.coerce.number().int().positive().default(3000),
 });
 
