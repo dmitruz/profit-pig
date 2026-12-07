@@ -1,0 +1,50 @@
+import json
+
+from profit_analytics.cli import run
+
+TOTALS_2025 = {
+    "farrowings": 238, "inseminations": 260, "piglets_born": 3635, "dead_piglets_0_8": 689,
+    "piglets_weaned": 2977, "dead_weaners_9_35": 313, "piglets_sold": 2678, "dead_sows": 6,
+    "culled_sows_sold": 13, "average_sow_inventory": "100", "sow_inventory_is_estimate": True,
+}
+
+
+def _call(req):
+    resp, code = run(json.dumps(req))
+    return json.loads(json.dumps(resp, default=str)), code
+
+
+def test_kpis_command_returns_2025_values_and_reconciliation_issues():
+    resp, code = _call({"command": "kpis", "production": TOTALS_2025})
+    assert code == 0 and resp["ok"]
+    kpis = {k["code"]: k for k in resp["kpis"]}
+    assert kpis["psy"]["value"] == "26.78"
+    assert kpis["psy"]["data_quality_status"] == "provisional"
+    assert kpis["feed_kg_per_piglet_sold"]["value"] is None  # no feed data -> missing, not zero
+    assert {i["code"] for i in resp["issues"]} == {"pre_weaning_balance", "weaner_balance"}
+
+
+def test_economics_and_simulation():
+    fin = {
+        "piglet_sales_revenue": "150000", "sow_sales_revenue": "5000", "other_revenue": "0",
+        "expenses_by_category": {"feed": "100000", "other": "25000"}, "piglets_sold": 2500, "feed_cost": "100000",
+    }
+    resp, _ = _call({"command": "economics", "financial": fin})
+    assert {k["code"]: k["value"] for k in resp["kpis"]}["operating_surplus"] == "30000.00"
+
+    sim, code = _call({"command": "simulate", "financial": fin, "scenario": {"type": "feed_price_change", "change_pct": "10"}})
+    assert code == 0
+    assert sim["scenario"]["scenario_operating_surplus"] == "20000.00"
+
+
+def test_errors_are_reported_not_raised():
+    for req in ({"command": "nope"}, {"command": "kpis", "production": {"farrowings": "x"}}, [1]):
+        resp, code = _call(req)
+        assert code == 2 and not resp["ok"] and resp["error"]
+    resp, code = run("not json")
+    assert code == 2
+
+
+def test_simulation_needs_baseline():
+    resp, code = _call({"command": "simulate", "financial": {}, "scenario": {"type": "feed_price_change", "change_pct": "5"}})
+    assert code == 2 and "surplus" in resp["error"]

@@ -22,6 +22,9 @@ All routes are under `/api/v1`.
 | POST / PATCH / DELETE | `/farms/:farmId/expenses[/:expenseId]` | owner/manager | Create / update / delete expense |
 | GET | `/farms/:farmId/sales?from=&to=&category=` | farm access | Sales, with quantity × price warnings |
 | POST / PATCH / DELETE | `/farms/:farmId/sales[/:saleId]` | owner/manager | Create / update / delete sale |
+| GET | `/farms/:farmId/kpis?from=&to=` | farm access | Production KPIs + reconciliation warnings |
+| GET | `/farms/:farmId/economics?from=&to=` | farm access | Financial KPIs (revenue, expenses, surplus, cost per piglet, shares) |
+| POST | `/farms/:farmId/simulations` | farm access | What-if: `feed_price_change` (`changePct`) or `piglet_price_change` (`changePerPiglet`) |
 
 ## Key decisions
 
@@ -31,6 +34,11 @@ All routes are under `/api/v1`.
 - **Ids:** PostgreSQL `bigint`, exposed as strings in JSON.
 - **Money:** decimal strings in JSON (`"5661.00"`), `Decimal` in the database; never binary floats.
 - **Roles:** reads for every role with farm access; writes for `owner` and `manager` only.
+- **Calculations:** the API aggregates stored records and sends them to the Python worker
+  (`python -m profit_analytics.cli`, JSON over stdin/stdout). No formula is implemented in TypeScript.
+  Responses include the `inputs` and `formulaVersion` used, for traceability. This synchronous call is an
+  MVP transport; the PROFIT stack moves it to an SQS worker later.
+- **Missing is not zero:** no weeks or no sales in the period give `null` inputs and `missing_input` KPIs.
 - **Source data is never altered:** mismatches (e.g. quantity × price vs total) are returned as `warnings`.
 - **Validation:** Zod schemas + Nest's `StandardSchemaValidationPipe`; env vars validated at startup.
 - **Tests:** Vitest + Supertest (NestJS 12 default; the PROFIT stack doc names Jest, Vitest is also its web test runner).
@@ -42,7 +50,8 @@ All routes are under `/api/v1`.
 docker compose up -d postgres
 
 cd apps/api
-cp .env.example .env          # set JWT_SECRET
+cp .env.example .env          # set JWT_SECRET and INTELLIGENCE_PYTHON
+pip install -e ../../workers/intelligence   # into the python INTELLIGENCE_PYTHON points to
 npm install                   # also generates the Prisma client
 npx prisma migrate dev        # apply migrations
 npx prisma db seed            # expense categories

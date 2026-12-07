@@ -2,9 +2,9 @@ name: api
 
 on:
   push:
-    paths: ["apps/api/**", ".github/workflows/api.yml"]
+    paths: ["apps/api/**", "workers/intelligence/**", ".github/workflows/api.yml"]
   pull_request:
-    paths: ["apps/api/**", ".github/workflows/api.yml"]
+    paths: ["apps/api/**", "workers/intelligence/**", ".github/workflows/api.yml"]
 
 jobs:
   test:
@@ -26,6 +26,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://profit:change-me@localhost:5432/profit_pig_test?schema=public
       JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+      INTELLIGENCE_PYTHON: python
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +34,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/api/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install intelligence worker (called by the API)
+        run: pip install -e ../../workers/intelligence
       - run: npx -y npm@11 ci
       - run: npm run lint
       - run: npm run typecheck
