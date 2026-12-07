@@ -1,6 +1,10 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser, type AuthUser } from '../auth/auth.decorators.js';
-import { FarmAccessGuard, type FarmContext } from './farm-access.guard.js';
+import {
+  CurrentFarm,
+  FarmAccessGuard,
+  type FarmContext,
+} from './farm-access.guard.js';
 import { CreateFarmSchema, type CreateFarmDto } from './farms.schemas.js';
 import { FarmsService } from './farms.service.js';
 
@@ -23,7 +27,7 @@ export class FarmsController {
 
   @Get(':farmId')
   @UseGuards(FarmAccessGuard)
-  get(@Req() req: { farm: FarmContext }) {
-    return this.farms.get(req.farm.farmId, req.farm.role);
+  get(@CurrentFarm() farm: FarmContext) {
+    return this.farms.get(farm.farmId, farm.role);
   }
 }
