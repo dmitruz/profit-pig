@@ -50,6 +50,7 @@ model User {
   ownedFarms Farm[]
   farmAccess UserFarmAccess[]
   imports    Import[]
+  scenarios  Scenario[]
 
   @@map("users")
 }
@@ -72,6 +73,7 @@ model Farm {
   expenses         Expense[]
   sales            Sale[]
   imports          Import[]
+  scenarios        Scenario[]
 
   @@index([ownerId])
   @@map("farms")
@@ -197,4 +199,26 @@ model Import {
 
   @@index([farmId, createdAt])
   @@map("imports")
+}
+
+/// Saved what-if scenario. Stores the inputs, the baseline it was computed from and the result,
+/// so a saved scenario stays reproducible even after farm data changes (schema.md: scenarios).
+model Scenario {
+  id              BigInt   @id @default(autoincrement())
+  farmId          BigInt   @map("farm_id")
+  createdBy       BigInt   @map("created_by")
+  name            String   @db.VarChar(150)
+  periodFrom      DateTime @map("period_from") @db.Date
+  periodTo        DateTime @map("period_to") @db.Date
+  inputParameters Json     @map("input_parameters")
+  baselineInputs  Json     @map("baseline_inputs")
+  resultSnapshot  Json     @map("result_snapshot")
+  formulaVersion  String   @map("formula_version") @db.VarChar(30)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  farm    Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  creator User @relation(fields: [createdBy], references: [id])
+
+  @@index([farmId, createdAt])
+  @@map("scenarios")
 }

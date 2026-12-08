@@ -31,6 +31,9 @@ All routes are under `/api/v1`.
 | POST | `/farms/:farmId/imports?kind=weekly_production` or `?kind=expenses&year=2025` | owner/manager | Upload `.xlsx` (multipart `file`, ≤5 MB) → validation preview |
 | GET | `/farms/:farmId/imports[/:importId]` | farm access | Import history / report with issues and preview |
 | POST | `/farms/:farmId/imports/:importId/commit` | owner/manager | Write validated records (one transaction) |
+| GET | `/farms/:farmId/scenarios[/:scenarioId]` | farm access | Saved scenarios (detail includes the baseline used) |
+| POST | `/farms/:farmId/scenarios` | owner/manager/analyst | Calculate and save a what-if scenario (`name` + simulation body) |
+| DELETE | `/farms/:farmId/scenarios/:scenarioId` | creator, owner or manager | Delete a saved scenario |
 | POST | `/farms/:farmId/simulations` | farm access | What-if: `feed_price_change` (`changePct`) or `piglet_price_change` (`changePerPiglet`) |
 
 ## Key decisions
