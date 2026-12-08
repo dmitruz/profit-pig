@@ -9,6 +9,7 @@ import { ImportsModule } from './imports/imports.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProductionModule } from './production/production.module.js';
+import { ScenariosModule } from './scenarios/scenarios.module.js';
 import { SalesModule } from './sales/sales.module.js';
 
 @Module({
@@ -22,6 +23,7 @@ import { SalesModule } from './sales/sales.module.js';
     SalesModule,
     AnalyticsModule,
     ImportsModule,
+    ScenariosModule,
   ],
   controllers: [HealthController],
 })

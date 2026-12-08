@@ -43,4 +43,4 @@ pytest
 5. [x] API: production / expenses / sales, `/kpis`, `/economics` (calls the intelligence worker)
 6. [x] Excel import flow: upload -> preview & validation report -> commit (CSV later)
 7. [ ] Next.js dashboard: KPI cards with provisional ranges, expense shares, weekly trends
-8. [ ] What-if scenarios (feed price, piglet price): calculation done, saving scenarios to do
+8. [x] What-if scenarios (feed price, piglet price) with saved scenarios
