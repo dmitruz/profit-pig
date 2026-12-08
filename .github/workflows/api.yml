@@ -1,6 +1,7 @@
 name: api
 
 on:
+  workflow_dispatch:
   push:
     paths: ["apps/api/**", "workers/intelligence/**", ".github/workflows/api.yml"]
   pull_request:

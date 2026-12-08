@@ -14,6 +14,10 @@ All routes are under `/api/v1`.
 | GET | `/farms` | bearer | Farms the user can access, with role |
 | POST | `/farms` | bearer | Create farm; creator becomes `owner` |
 | GET | `/farms/:farmId` | bearer + farm access | Farm details (404 if no access) |
+| GET | `/farms/:farmId/members` | farm access | Members and roles |
+| POST | `/farms/:farmId/members` | owner | Add a registered user by email as `manager`, `analyst` or `viewer` |
+| PATCH | `/farms/:farmId/members/:userId` | owner | Change a member's role (not the owner's, not your own) |
+| DELETE | `/farms/:farmId/members/:userId` | owner, or the member themselves | Remove a member / leave the farm |
 | GET | `/expense-categories` | bearer | Active expense categories |
 | GET | `/farms/:farmId/production/weekly?year=` | farm access | Weekly production rows |
 | PUT | `/farms/:farmId/production/weekly/:isoYear/:isoWeek` | owner/manager | Upsert one ISO week (idempotent) |
