@@ -69,11 +69,9 @@ describe('saved scenarios (e2e)', () => {
     role: 'manager' | 'analyst' | 'viewer',
   ) => {
     const u = await registerUser(app, email);
-    await app
-      .get(PrismaService)
-      .userFarmAccess.create({
-        data: { farmId: BigInt(farmId), userId: BigInt(u.id), role },
-      });
+    await app.get(PrismaService).userFarmAccess.create({
+      data: { farmId: BigInt(farmId), userId: BigInt(u.id), role },
+    });
     return u;
   };
 

@@ -71,3 +71,22 @@ def test_parse_rejects_non_workbook(tmp_path):
     bad.write_text("not a zip")
     resp, code = _call({"command": "parse", "kind": "weekly_production", "path": str(bad)})
     assert code == 2 and "Cannot read workbook" in resp["error"]
+
+
+def test_semen_kpis_in_kpis_command():
+    resp, _ = _call({"command": "kpis", "production": TOTALS_2025,
+                     "semen": {"doses_ordered": 300, "doses_used": 270, "semen_cost": "4250.00"}})
+    k = {x["code"]: x for x in resp["kpis"]}
+    assert k["semen_doses_wasted"]["value"] == "30"
+    assert k["semen_wastage_pct"]["value"] == "10.00"
+    assert k["semen_cost_per_farrowing"]["value"] == "17.86"  # 4250 / 238
+    assert k["semen_cost_per_piglet_born"]["value"] == "1.17"  # 4250 / 3635
+
+
+def test_feed_cost_per_kg_uses_feed_usage_scope_only():
+    fin = {"expenses_by_category": {"feed": "75616"}, "feed_cost": "75616", "feed_kg": "293094", "feed_usage_cost": "73273.50"}
+    resp, _ = _call({"command": "economics", "financial": fin})
+    k = {x["code"]: x for x in resp["kpis"]}
+    assert k["feed_cost_per_kg"]["value"] == "0.2500"
+    resp, _ = _call({"command": "economics", "financial": {**fin, "feed_usage_cost": None}})
+    assert {x["code"]: x for x in resp["kpis"]}["feed_cost_per_kg"]["value"] is None

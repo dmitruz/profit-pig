@@ -74,6 +74,8 @@ model Farm {
   sales            Sale[]
   imports          Import[]
   scenarios        Scenario[]
+  feedUsage        FeedUsage[]
+  semenUsage       SemenUsage[]
 
   @@index([ownerId])
   @@map("farms")
@@ -196,6 +198,8 @@ model Import {
   weeklyProduction WeeklyProduction[]
   expenses         Expense[]
   sales            Sale[]
+  feedUsage        FeedUsage[]
+  semenUsage       SemenUsage[]
 
   @@index([farmId, createdAt])
   @@map("imports")
@@ -221,4 +225,48 @@ model Scenario {
 
   @@index([farmId, createdAt])
   @@map("scenarios")
+}
+
+/// Feed consumption per period (schema.md: feed_usage). Farm-wide feed / piglets sold is NOT piglet FCR.
+model FeedUsage {
+  id             BigInt   @id @default(autoincrement())
+  farmId         BigInt   @map("farm_id")
+  periodStart    DateTime @map("period_start") @db.Date
+  periodEnd      DateTime @map("period_end") @db.Date
+  animalGroup    String?  @map("animal_group") @db.VarChar(50)
+  feedType       String   @map("feed_type") @db.VarChar(100)
+  quantityKg     Decimal  @map("quantity_kg") @db.Decimal(14, 3)
+  totalCost      Decimal? @map("total_cost") @db.Decimal(14, 2)
+  unitPricePerKg Decimal? @map("unit_price_per_kg") @db.Decimal(12, 4)
+  currency       String?  @db.Char(3)
+  sourceImportId BigInt?  @map("source_import_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  farm         Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  sourceImport Import? @relation(fields: [sourceImportId], references: [id])
+
+  @@index([farmId, periodStart, feedType])
+  @@map("feed_usage")
+}
+
+/// Semen orders and use per week (schema.md: semen_usage).
+model SemenUsage {
+  id             BigInt   @id @default(autoincrement())
+  farmId         BigInt   @map("farm_id")
+  weekStart      DateTime @map("week_start") @db.Date
+  semenType      String?  @map("semen_type") @db.VarChar(100)
+  supplier       String?  @db.VarChar(150)
+  dosesOrdered   Int      @default(0) @map("doses_ordered")
+  dosesUsed      Int      @default(0) @map("doses_used")
+  pricePerDose   Decimal? @map("price_per_dose") @db.Decimal(12, 2)
+  totalAmount    Decimal? @map("total_amount") @db.Decimal(14, 2)
+  currency       String?  @db.Char(3)
+  sourceImportId BigInt?  @map("source_import_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  farm         Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  sourceImport Import? @relation(fields: [sourceImportId], references: [id])
+
+  @@index([farmId, weekStart])
+  @@map("semen_usage")
 }
