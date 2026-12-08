@@ -1,6 +1,7 @@
 name: intelligence
 
 on:
+  workflow_dispatch:
   push:
     paths: ["workers/intelligence/**", ".github/workflows/intelligence.yml"]
   pull_request:
