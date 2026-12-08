@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -11,6 +12,8 @@ from ._common import ratio_kpi
 D = Decimal
 
 # Provisional working ranges (Kpi_definition.md, section 5). NOT verified official benchmarks.
+# Fallback for direct library use only: the API always passes the ranges stored in its
+# `benchmarks` table, which is the single source of truth there.
 PROVISIONAL_RANGES: dict[str, tuple[Decimal, Decimal]] = {
     "born_per_farrowing": (D(14), D(16)),
     "weaned_per_farrowing": (D(12), D(13)),
@@ -43,14 +46,19 @@ class ProductionTotals:
     total_feed_kg: Decimal | int | None = None
 
 
-def production_kpis(t: ProductionTotals) -> list[KpiResult]:
+BenchmarkRanges = Mapping[str, tuple[Decimal, Decimal]]
+
+
+def production_kpis(t: ProductionTotals, ranges: BenchmarkRanges | None = None) -> list[KpiResult]:
+    """`ranges` maps KPI code -> (lower, upper). None uses PROVISIONAL_RANGES; codes absent from a
+    given mapping get no benchmark range."""
     inv_note = (
         ("Approximate sow-inventory denominator; use average breeding-sow inventory when available.",)
         if t.sow_inventory_is_estimate
         else ()
     )
     inv_prov = t.sow_inventory_is_estimate
-    r = PROVISIONAL_RANGES
+    r = PROVISIONAL_RANGES if ranges is None else ranges
     return [
         ratio_kpi(
             code="born_per_farrowing",
@@ -60,7 +68,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             unit="piglets",
             formula="piglets_born / farrowings",
             source_fields=("piglets_born", "farrowings"),
-            benchmark_range=r["born_per_farrowing"],
+            benchmark_range=r.get("born_per_farrowing"),
             notes=("Confirm whether source means total born or born alive.",),
         ),
         ratio_kpi(
@@ -71,7 +79,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             unit="piglets",
             formula="piglets_weaned / farrowings",
             source_fields=("piglets_weaned", "farrowings"),
-            benchmark_range=r["weaned_per_farrowing"],
+            benchmark_range=r.get("weaned_per_farrowing"),
         ),
         ratio_kpi(
             code="pre_weaning_mortality_pct",
@@ -83,7 +91,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             formula="dead_piglets_0_8 / piglets_born * 100",
             source_fields=("dead_piglets_0_8", "piglets_born"),
             provisional=True,
-            benchmark_range=r["pre_weaning_mortality_pct"],
+            benchmark_range=r.get("pre_weaning_mortality_pct"),
             notes=(PERIOD_RATIO_NOTE,),
         ),
         ratio_kpi(
@@ -96,7 +104,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             formula="dead_weaners_9_35 / piglets_weaned * 100",
             source_fields=("dead_weaners_9_35", "piglets_weaned"),
             provisional=True,
-            benchmark_range=r["weaner_mortality_pct"],
+            benchmark_range=r.get("weaner_mortality_pct"),
             notes=(PERIOD_RATIO_NOTE,),
         ),
         ratio_kpi(
@@ -108,7 +116,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             formula="farrowings / average_sow_inventory",
             source_fields=("farrowings", "average_sow_inventory"),
             provisional=inv_prov,
-            benchmark_range=r["farrowings_per_sow_year"],
+            benchmark_range=r.get("farrowings_per_sow_year"),
             notes=inv_note,
         ),
         ratio_kpi(
@@ -120,7 +128,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             formula="piglets_sold / average_sow_inventory",
             source_fields=("piglets_sold", "average_sow_inventory"),
             provisional=inv_prov,
-            benchmark_range=r["psy"],
+            benchmark_range=r.get("psy"),
             notes=inv_note,
         ),
         ratio_kpi(
@@ -133,7 +141,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             formula="farrowings / inseminations * 100",
             source_fields=("farrowings", "inseminations"),
             provisional=True,
-            benchmark_range=r["farrowings_to_inseminations_pct"],
+            benchmark_range=r.get("farrowings_to_inseminations_pct"),
             notes=("Annual ratio only; not a true farrowing or conception rate.",),
         ),
         ratio_kpi(
@@ -146,7 +154,7 @@ def production_kpis(t: ProductionTotals) -> list[KpiResult]:
             formula="dead_sows / average_sow_inventory * 100",
             source_fields=("dead_sows", "average_sow_inventory"),
             provisional=inv_prov,
-            benchmark_range=r["sow_mortality_pct"],
+            benchmark_range=r.get("sow_mortality_pct"),
             notes=inv_note,
         ),
         ratio_kpi(

@@ -30,6 +30,8 @@ All routes are under `/api/v1`.
 | GET / POST / PATCH / DELETE | `/farms/:farmId/semen-usage[/:semenUsageId]` | read: farm access, write: owner/manager | Semen doses ordered/used per ISO week, with wasted doses and price warnings |
 | GET | `/farms/:farmId/kpis?from=&to=` | farm access | Production KPIs + reconciliation warnings |
 | GET | `/farms/:farmId/economics?from=&to=` | farm access | Financial KPIs (revenue, expenses, surplus, cost per piglet, shares) |
+| GET | `/farms/:farmId/recommendations?from=&to=` | farm access | Prioritised rule-based recommendations, each with its KPI, range and potential |
+| GET | `/benchmarks?countryCode=&farmType=&kpiCode=&includeRetired=` | signed in | Benchmark ranges (reference data) |
 | POST | `/farms/:farmId/imports?kind=weekly_production` or `?kind=expenses&year=2025` | owner/manager | Upload `.xlsx` (multipart `file`, ≤5 MB) → validation preview |
 | GET | `/farms/:farmId/imports[/:importId]` | farm access | Import history / report with issues and preview |
 | POST | `/farms/:farmId/imports/:importId/commit` | owner/manager | Write validated records (one transaction) |
@@ -52,6 +54,13 @@ All routes are under `/api/v1`.
   MVP transport; the PROFIT stack moves it to an SQS worker later.
 - **Feed scope:** allocated feed per piglet uses all feed rows (whole farm, never FCR); feed cost per kg
   uses only rows that carry a cost, so cost and quantity cover the same feed.
+- **Benchmarks:** the `benchmarks` table is the only source of comparison ranges; the API sends the
+  applicable rows to the worker. Per KPI it picks country-specific over generic (`country_code` NULL),
+  verified over provisional, then the newest. Seeded rows are the provisional working ranges from
+  Kpi_definition.md §5 and are labelled as such; a `verified` row must have a `source_url` (DB check).
+- **Recommendations:** transparent rules in the worker (`profit_analytics.recommendations`), no ML. KPI outside
+  its range (priority by relative gap), semen wastage ≥10 %, negative operating margin, feed share > 60 %
+  (rule of thumb), plus data-quality items (reconciliation gaps, estimated sow inventory, missing inputs).
 - **Missing is not zero:** no weeks or no sales in the period give `null` inputs and `missing_input` KPIs.
 - **Imports (Architecture.md §4):** upload → file signature check (not just the extension) → Python parser
   builds records + issues → user reviews → commit. Nothing touches farm data before commit. Errors block the

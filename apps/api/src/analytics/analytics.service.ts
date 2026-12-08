@@ -1,4 +1,5 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { BenchmarksService } from '../benchmarks/benchmarks.service.js';
 import { fromIsoDate } from '../common/schemas.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -54,12 +55,14 @@ export class AnalyticsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly intelligence: IntelligenceClient,
+    private readonly benchmarks: BenchmarksService,
   ) {}
 
   async kpis(farmId: bigint, period: PeriodQuery) {
-    const [production, semen] = await Promise.all([
+    const [production, semen, benchmarks] = await Promise.all([
       this.productionInputs(farmId, period),
       this.semenInputs(farmId, period),
+      this.benchmarks.forFarm(farmId, period),
     ]);
     const res = await this.intelligence.run<
       WorkerResponse & { kpis: unknown[]; issues: unknown[] }
@@ -67,6 +70,7 @@ export class AnalyticsService {
       command: 'kpis',
       production,
       semen,
+      benchmarks: benchmarks.worker,
     });
     return {
       period,
@@ -74,6 +78,38 @@ export class AnalyticsService {
       inputs: { ...production, semen },
       kpis: res.kpis,
       issues: res.issues,
+      benchmarks: benchmarks.rows,
+    };
+  }
+
+  /** Rule-based recommendations from production, semen and financial KPIs vs stored benchmarks. */
+  async recommendations(farmId: bigint, period: PeriodQuery) {
+    const [production, semen, financial, benchmarks] = await Promise.all([
+      this.productionInputs(farmId, period),
+      this.semenInputs(farmId, period),
+      this.financialInputs(farmId, period),
+      this.benchmarks.forFarm(farmId, period),
+    ]);
+    const res = await this.intelligence.run<
+      WorkerResponse & {
+        recommendations: unknown[];
+        kpis: unknown[];
+        issues: unknown[];
+      }
+    >({
+      command: 'recommend',
+      production,
+      semen,
+      financial,
+      benchmarks: benchmarks.worker,
+    });
+    return {
+      period,
+      formulaVersion: res.formula_version,
+      recommendations: res.recommendations,
+      kpis: res.kpis,
+      issues: res.issues,
+      benchmarks: benchmarks.rows,
     };
   }
 

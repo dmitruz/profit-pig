@@ -43,6 +43,15 @@ export class AnalyticsController {
     return this.analytics.economics(farm.farmId, q);
   }
 
+  /** Prioritised, rule-based recommendations with the KPI and range behind each one. */
+  @Get('recommendations')
+  recommendations(
+    @CurrentFarm() farm: FarmContext,
+    @Query({ schema: PeriodQuerySchema }) q: PeriodQuery,
+  ) {
+    return this.analytics.recommendations(farm.farmId, q);
+  }
+
   /** What-if calculation against the period baseline. Not persisted (saved scenarios come later). */
   @Post('simulations')
   @HttpCode(200)
