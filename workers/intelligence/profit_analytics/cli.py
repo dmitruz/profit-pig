@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
 from . import FORMULA_VERSION
-from .kpis import FinancialInputs, ProductionTotals, financial_kpis, production_kpis
+from .kpis import FinancialInputs, ProductionTotals, SemenTotals, financial_kpis, production_kpis, semen_kpis
 from .models import Issue
 from .reconciliation import pre_weaning_balance, weaner_balance
 from .importers import parse_expenses_xlsx, parse_weekly_production_xlsx
@@ -80,7 +80,18 @@ def handle_kpis(req: dict[str, Any]) -> dict[str, Any]:
                                _int(p.get("opening_weaner_inventory"), "opening_weaner_inventory"),
                                _int(p.get("closing_weaner_inventory"), "closing_weaner_inventory")):
             issues.append(i)
-    return {"kpis": [k.to_dict() for k in production_kpis(totals)], "issues": [_issue(i) for i in issues]}
+    kpis = production_kpis(totals)
+    semen = req.get("semen")
+    if semen is not None:
+        kpis += semen_kpis(SemenTotals(
+            doses_ordered=_int(semen.get("doses_ordered"), "semen.doses_ordered"),
+            doses_used=_int(semen.get("doses_used"), "semen.doses_used"),
+            semen_cost=_dec(semen.get("semen_cost"), "semen.semen_cost"),
+            farrowings=totals.farrowings,
+            piglets_born=totals.piglets_born,
+            currency=str(semen.get("currency") or "EUR"),
+        ))
+    return {"kpis": [k.to_dict() for k in kpis], "issues": [_issue(i) for i in issues]}
 
 
 def _financial_inputs(f: dict[str, Any]) -> FinancialInputs:
@@ -93,6 +104,7 @@ def _financial_inputs(f: dict[str, Any]) -> FinancialInputs:
         piglets_sold=_int(f.get("piglets_sold"), "piglets_sold"),
         feed_cost=_dec(f.get("feed_cost"), "feed_cost"),
         feed_kg=_dec(f.get("feed_kg"), "feed_kg"),
+        feed_usage_cost=_dec(f.get("feed_usage_cost"), "feed_usage_cost"),
         currency=str(f.get("currency") or "EUR"),
     )
 

@@ -29,3 +29,17 @@ export const idParam = z
 export const toIsoDate = (d: Date | null): string | null =>
   d ? d.toISOString().slice(0, 10) : null;
 export const fromIsoDate = (s: string): Date => new Date(`${s}T00:00:00.000Z`);
+
+/** Non-negative decimal string with a given precision, e.g. kilograms (3 places) or unit prices (4 places). */
+export const decimal = (maxIntDigits: number, places: number) =>
+  z
+    .union([z.string(), z.number()])
+    .transform((v) => (typeof v === 'number' ? v.toString() : v.trim()))
+    .pipe(
+      z
+        .string()
+        .regex(
+          new RegExp(`^\\d{1,${maxIntDigits}}(\\.\\d{1,${places}})?$`),
+          `Non-negative decimal with up to ${places} decimals`,
+        ),
+    );

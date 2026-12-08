@@ -23,7 +23,15 @@ export interface ProductionInputs {
   sow_inventory_is_estimate: boolean;
   opening_weaner_inventory: number | null;
   closing_weaner_inventory: number | null;
+  total_feed_kg: string | null;
   weeks_recorded: number;
+}
+
+export interface SemenInputs {
+  doses_ordered: number;
+  doses_used: number;
+  semen_cost: string | null;
+  currency: string;
 }
 
 export interface FinancialInputs {
@@ -33,8 +41,13 @@ export interface FinancialInputs {
   expenses_by_category: Record<string, string>;
   piglets_sold: number | null;
   feed_cost: string | null;
+  feed_kg: string | null;
+  feed_usage_cost: string | null;
   currency: string;
 }
+
+const sumDecimals = (values: Prisma.Decimal[]) =>
+  values.reduce((acc, v) => acc.add(v), new Prisma.Decimal(0));
 
 @Injectable()
 export class AnalyticsService {
@@ -44,17 +57,21 @@ export class AnalyticsService {
   ) {}
 
   async kpis(farmId: bigint, period: PeriodQuery) {
-    const production = await this.productionInputs(farmId, period);
+    const [production, semen] = await Promise.all([
+      this.productionInputs(farmId, period),
+      this.semenInputs(farmId, period),
+    ]);
     const res = await this.intelligence.run<
       WorkerResponse & { kpis: unknown[]; issues: unknown[] }
     >({
       command: 'kpis',
       production,
+      semen,
     });
     return {
       period,
       formulaVersion: res.formula_version,
-      inputs: production,
+      inputs: { ...production, semen },
       kpis: res.kpis,
       issues: res.issues,
     };
@@ -106,11 +123,9 @@ export class AnalyticsService {
     farmId: bigint,
     { from, to }: PeriodQuery,
   ): Promise<ProductionInputs> {
-    const where = {
-      farmId,
-      weekStart: { gte: fromIsoDate(from), lte: fromIsoDate(to) },
-    };
-    const [agg, farm, first, last] = await Promise.all([
+    const range = { gte: fromIsoDate(from), lte: fromIsoDate(to) };
+    const where = { farmId, weekStart: range };
+    const [agg, farm, first, last, feed] = await Promise.all([
       this.prisma.weeklyProduction.aggregate({
         where,
         _count: { _all: true, sowInventory: true },
@@ -139,6 +154,11 @@ export class AnalyticsService {
         where,
         orderBy: { weekStart: 'desc' },
       }),
+      this.prisma.feedUsage.aggregate({
+        where: { farmId, periodStart: range },
+        _sum: { quantityKg: true },
+        _count: { _all: true },
+      }),
     ]);
     const weeks = agg._count._all;
     const s = agg._sum;
@@ -163,7 +183,51 @@ export class AnalyticsService {
       sow_inventory_is_estimate: recordedAvg === null,
       opening_weaner_inventory: first?.openingWeanerInventory ?? null,
       closing_weaner_inventory: last?.closingWeanerInventory ?? null,
+      // Whole-farm feed (all animal groups): used for "allocated feed per piglet sold", never FCR.
+      total_feed_kg:
+        feed._count._all > 0
+          ? (feed._sum.quantityKg?.toFixed(3) ?? null)
+          : null,
       weeks_recorded: weeks,
+    };
+  }
+
+  /** Semen rows with week_start in the period. No rows → null (unknown), not zero. */
+  private async semenInputs(
+    farmId: bigint,
+    { from, to }: PeriodQuery,
+  ): Promise<SemenInputs | null> {
+    const where = {
+      farmId,
+      weekStart: { gte: fromIsoDate(from), lte: fromIsoDate(to) },
+    };
+    const [farm, agg, costed] = await Promise.all([
+      this.prisma.farm.findUniqueOrThrow({
+        where: { id: farmId },
+        select: { currency: true },
+      }),
+      this.prisma.semenUsage.aggregate({
+        where,
+        _sum: { dosesOrdered: true, dosesUsed: true },
+        _count: { _all: true },
+      }),
+      this.prisma.semenUsage.findMany({
+        where: { ...where, totalAmount: { not: null } },
+        select: { totalAmount: true, currency: true },
+      }),
+    ]);
+    if (agg._count._all === 0) return null;
+    assertSingleCurrency(
+      farm.currency,
+      costed.map((c) => c.currency),
+    );
+    return {
+      doses_ordered: agg._sum.dosesOrdered ?? 0,
+      doses_used: agg._sum.dosesUsed ?? 0,
+      semen_cost: costed.length
+        ? sumDecimals(costed.map((c) => c.totalAmount!)).toFixed(2)
+        : null,
+      currency: farm.currency,
     };
   }
 
@@ -172,7 +236,7 @@ export class AnalyticsService {
     { from, to }: PeriodQuery,
   ): Promise<FinancialInputs> {
     const range = { gte: fromIsoDate(from), lte: fromIsoDate(to) };
-    const [farm, expenses, sales] = await Promise.all([
+    const [farm, expenses, sales, costedFeed] = await Promise.all([
       this.prisma.farm.findUniqueOrThrow({
         where: { id: farmId },
         select: { currency: true },
@@ -197,20 +261,18 @@ export class AnalyticsService {
           currency: true,
         },
       }),
+      // Only feed rows that carry a cost: quantity and cost then cover the same scope (Kpi_definition.md).
+      this.prisma.feedUsage.findMany({
+        where: { farmId, periodStart: range, totalCost: { not: null } },
+        select: { quantityKg: true, totalCost: true, currency: true },
+      }),
     ]);
 
-    const currencies = new Set([
+    assertSingleCurrency(farm.currency, [
       ...expenses.map((e) => e.currency),
       ...sales.map((x) => x.currency),
+      ...costedFeed.map((f) => f.currency),
     ]);
-    if (
-      currencies.size > 1 ||
-      (currencies.size === 1 && !currencies.has(farm.currency))
-    ) {
-      throw new UnprocessableEntityException(
-        `Records use several currencies (${[...currencies].join(', ')}); conversion is not supported yet`,
-      );
-    }
 
     const byCategory: Record<string, Prisma.Decimal> = {};
     for (const e of expenses) {
@@ -224,10 +286,9 @@ export class AnalyticsService {
     const hasSales = sales.length > 0;
     const revenue = (cat: 'piglet' | 'sow' | 'other') =>
       hasSales
-        ? sales
-            .filter((x) => x.category === cat)
-            .reduce((acc, x) => acc.add(x.totalAmount), new Prisma.Decimal(0))
-            .toFixed(2)
+        ? sumDecimals(
+            sales.filter((x) => x.category === cat).map((x) => x.totalAmount),
+          ).toFixed(2)
         : null;
     const pigletSales = sales.filter((x) => x.category === 'piglet');
 
@@ -242,7 +303,25 @@ export class AnalyticsService {
         ? pigletSales.reduce((n, x) => n + x.quantity, 0)
         : null,
       feed_cost: byCategory['feed']?.toFixed(2) ?? null,
+      feed_kg: costedFeed.length
+        ? sumDecimals(costedFeed.map((f) => f.quantityKg)).toFixed(3)
+        : null,
+      feed_usage_cost: costedFeed.length
+        ? sumDecimals(costedFeed.map((f) => f.totalCost!)).toFixed(2)
+        : null,
       currency: farm.currency,
     };
+  }
+}
+
+function assertSingleCurrency(
+  farmCurrency: string,
+  currencies: Array<string | null>,
+): void {
+  const set = new Set(currencies.filter((c): c is string => c !== null));
+  if (set.size > 1 || (set.size === 1 && !set.has(farmCurrency))) {
+    throw new UnprocessableEntityException(
+      `Records use several currencies (${[...set].join(', ')}); conversion is not supported yet`,
+    );
   }
 }

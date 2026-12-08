@@ -26,6 +26,8 @@ All routes are under `/api/v1`.
 | POST / PATCH / DELETE | `/farms/:farmId/expenses[/:expenseId]` | owner/manager | Create / update / delete expense |
 | GET | `/farms/:farmId/sales?from=&to=&category=` | farm access | Sales, with quantity × price warnings |
 | POST / PATCH / DELETE | `/farms/:farmId/sales[/:saleId]` | owner/manager | Create / update / delete sale |
+| GET / POST / PATCH / DELETE | `/farms/:farmId/feed-usage[/:feedUsageId]` | read: farm access, write: owner/manager | Feed consumption per period (kg 3 decimals, optional cost) |
+| GET / POST / PATCH / DELETE | `/farms/:farmId/semen-usage[/:semenUsageId]` | read: farm access, write: owner/manager | Semen doses ordered/used per ISO week, with wasted doses and price warnings |
 | GET | `/farms/:farmId/kpis?from=&to=` | farm access | Production KPIs + reconciliation warnings |
 | GET | `/farms/:farmId/economics?from=&to=` | farm access | Financial KPIs (revenue, expenses, surplus, cost per piglet, shares) |
 | POST | `/farms/:farmId/imports?kind=weekly_production` or `?kind=expenses&year=2025` | owner/manager | Upload `.xlsx` (multipart `file`, ≤5 MB) → validation preview |
@@ -48,6 +50,8 @@ All routes are under `/api/v1`.
   (`python -m profit_analytics.cli`, JSON over stdin/stdout). No formula is implemented in TypeScript.
   Responses include the `inputs` and `formulaVersion` used, for traceability. This synchronous call is an
   MVP transport; the PROFIT stack moves it to an SQS worker later.
+- **Feed scope:** allocated feed per piglet uses all feed rows (whole farm, never FCR); feed cost per kg
+  uses only rows that carry a cost, so cost and quantity cover the same feed.
 - **Missing is not zero:** no weeks or no sales in the period give `null` inputs and `missing_input` KPIs.
 - **Imports (Architecture.md §4):** upload → file signature check (not just the extension) → Python parser
   builds records + issues → user reviews → commit. Nothing touches farm data before commit. Errors block the

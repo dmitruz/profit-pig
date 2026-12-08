@@ -19,8 +19,9 @@ class FinancialInputs:
     other_revenue: Decimal | None = None
     expenses_by_category: dict[str, Decimal] = field(default_factory=dict)
     piglets_sold: int | None = None
-    feed_cost: Decimal | None = None
-    feed_kg: Decimal | None = None
+    feed_cost: Decimal | None = None  # feed expenses (used by scenarios)
+    feed_kg: Decimal | None = None  # quantity from feed usage records
+    feed_usage_cost: Decimal | None = None  # cost of the SAME feed usage records as feed_kg
     currency: str = "EUR"
 
 
@@ -80,9 +81,9 @@ def financial_kpis(f: FinancialInputs) -> list[KpiResult]:
                   numerator=piglet_only, denominator=f.piglets_sold, unit=cur,
                   formula="(piglet_sales_revenue - total_expenses) / piglets_sold",
                   source_fields=("piglet_sales_revenue", "total_expenses", "piglets_sold")),
-        ratio_kpi(code="feed_cost_per_kg", label="Feed cost per kg", numerator=f.feed_cost,
+        ratio_kpi(code="feed_cost_per_kg", label="Feed cost per kg", numerator=f.feed_usage_cost,
                   denominator=f.feed_kg, unit=f"{cur}/kg", places=4,
-                  formula="feed_cost / feed_kg", source_fields=("feed_cost", "feed_kg"),
+                  formula="feed_usage_cost / feed_kg", source_fields=("feed_usage_cost", "feed_kg"),
                   notes=("Valid only when cost and quantity cover the same feed and period.",)),
     ]
     if total_expenses:
