@@ -270,3 +270,34 @@ model SemenUsage {
   @@index([farmId, weekStart])
   @@map("semen_usage")
 }
+
+enum BenchmarkStatus {
+  provisional
+  verified
+  retired
+}
+
+/// Comparison ranges per KPI (Schema.md `benchmarks`). Single source for every range the API shows.
+/// countryCode NULL = applies to any country; a country-specific row wins over a generic one.
+model Benchmark {
+  id               BigInt          @id @default(autoincrement())
+  countryCode      String?         @map("country_code") @db.Char(2)
+  farmType         String          @default("sow_to_weaner") @map("farm_type") @db.VarChar(50)
+  kpiCode          String          @map("kpi_code") @db.VarChar(100)
+  lowerBound       Decimal?        @map("lower_bound") @db.Decimal(14, 4)
+  targetValue      Decimal?        @map("target_value") @db.Decimal(14, 4)
+  upperBound       Decimal?        @map("upper_bound") @db.Decimal(14, 4)
+  unit             String          @db.VarChar(30)
+  sourceName       String          @map("source_name") @db.VarChar(200)
+  sourceUrl        String?         @map("source_url") @db.VarChar(500)
+  referenceYear    Int?            @map("reference_year")
+  validFrom        DateTime?       @map("valid_from") @db.Date
+  validTo          DateTime?       @map("valid_to") @db.Date
+  validationStatus BenchmarkStatus @default(provisional) @map("validation_status")
+  notes            String?
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([kpiCode, farmType])
+  @@map("benchmarks")
+}

@@ -17,7 +17,8 @@ from typing import Any, Callable
 
 from . import FORMULA_VERSION
 from .kpis import FinancialInputs, ProductionTotals, SemenTotals, financial_kpis, production_kpis, semen_kpis
-from .models import Issue
+from .models import Issue, KpiResult
+from .recommendations import FEED_SHARE_ALERT_PCT, Benchmark, recommend
 from .reconciliation import pre_weaning_balance, weaner_balance
 from .importers import parse_expenses_xlsx, parse_weekly_production_xlsx
 from .importers.production_xlsx import FLOW_FIELDS as WEEKLY_FLOW_FIELDS
@@ -63,7 +64,28 @@ PRODUCTION_FIELDS = (
 )
 
 
-def handle_kpis(req: dict[str, Any]) -> dict[str, Any]:
+def _benchmarks(raw: Any) -> dict[str, Benchmark] | None:
+    """{"psy": {"lower": "26", "upper": "30", "target": null, "status": "provisional", "source": "..."}}.
+    None (key absent) = library defaults; {} = no benchmarks at all."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise RequestError("benchmarks must be an object keyed by KPI code")
+    out: dict[str, Benchmark] = {}
+    for code, b in raw.items():
+        if not isinstance(b, dict):
+            raise RequestError(f"benchmarks.{code} must be an object")
+        out[str(code)] = Benchmark(
+            lower=_dec(b.get("lower"), f"benchmarks.{code}.lower"),
+            upper=_dec(b.get("upper"), f"benchmarks.{code}.upper"),
+            target=_dec(b.get("target"), f"benchmarks.{code}.target"),
+            status=str(b.get("status") or "provisional"),
+            source=b.get("source"),
+        )
+    return out
+
+
+def _production(req: dict[str, Any]) -> tuple[ProductionTotals, list[KpiResult], list[Issue], dict[str, Any] | None]:
     p = req.get("production") or {}
     totals = ProductionTotals(
         **{f: _int(p.get(f), f) for f in PRODUCTION_FIELDS},
@@ -80,7 +102,9 @@ def handle_kpis(req: dict[str, Any]) -> dict[str, Any]:
                                _int(p.get("opening_weaner_inventory"), "opening_weaner_inventory"),
                                _int(p.get("closing_weaner_inventory"), "closing_weaner_inventory")):
             issues.append(i)
-    kpis = production_kpis(totals)
+    benchmarks = _benchmarks(req.get("benchmarks"))
+    ranges = None if benchmarks is None else {c: b.range for c, b in benchmarks.items() if b.range}
+    kpis = production_kpis(totals, ranges)
     semen = req.get("semen")
     if semen is not None:
         kpis += semen_kpis(SemenTotals(
@@ -91,7 +115,39 @@ def handle_kpis(req: dict[str, Any]) -> dict[str, Any]:
             piglets_born=totals.piglets_born,
             currency=str(semen.get("currency") or "EUR"),
         ))
+    return totals, kpis, issues, semen
+
+
+def handle_kpis(req: dict[str, Any]) -> dict[str, Any]:
+    _, kpis, issues, _ = _production(req)
     return {"kpis": [k.to_dict() for k in kpis], "issues": [_issue(i) for i in issues]}
+
+
+def handle_recommend(req: dict[str, Any]) -> dict[str, Any]:
+    """Production + semen + financial KPIs, then the rule set. `benchmarks` is required here so the
+    comparison ranges always come from the caller's single source (the API's benchmarks table)."""
+    if not isinstance(req.get("benchmarks"), dict):
+        raise RequestError("benchmarks is required for recommend")
+    totals, kpis, issues, semen = _production(req)
+    fin = req.get("financial")
+    if fin is not None:
+        kpis += financial_kpis(_financial_inputs(fin))
+    semen = semen or {}
+    recs = recommend(
+        kpis=kpis,
+        issues=issues,
+        totals=totals,
+        benchmarks=_benchmarks(req["benchmarks"]) or {},
+        semen_doses_ordered=_int(semen.get("doses_ordered"), "semen.doses_ordered"),
+        semen_cost=_dec(semen.get("semen_cost"), "semen.semen_cost"),
+        currency=str(semen.get("currency") or (fin or {}).get("currency") or "EUR"),
+        feed_share_alert_pct=_dec(req.get("feed_share_alert_pct"), "feed_share_alert_pct") or FEED_SHARE_ALERT_PCT,
+    )
+    return {
+        "recommendations": [r.to_dict() for r in recs],
+        "kpis": [k.to_dict() for k in kpis],
+        "issues": [_issue(i) for i in issues],
+    }
 
 
 def _financial_inputs(f: dict[str, Any]) -> FinancialInputs:
@@ -173,6 +229,7 @@ HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "economics": handle_economics,
     "simulate": handle_simulate,
     "parse": handle_parse,
+    "recommend": handle_recommend,
 }
 
 

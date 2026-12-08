@@ -44,3 +44,4 @@ pytest
 6. [x] Excel import flow: upload -> preview & validation report -> commit (CSV later)
 7. [ ] Next.js dashboard: KPI cards with provisional ranges, expense shares, weekly trends
 8. [x] What-if scenarios (feed price, piglet price) with saved scenarios
+9. [x] Rule-based recommendations; benchmark ranges stored in the database (provisional until verified)

@@ -39,4 +39,29 @@ for (const c of categories) {
   });
 }
 console.log(`Seeded ${categories.length} expense categories`);
+
+// Provisional working ranges from Kpi_definition.md section 5. NOT verified official benchmarks:
+// they are only a starting point for comparison until sourced, verified rows are added.
+const PROVISIONAL_SOURCE = 'Kpi_definition.md §5 (provisional working range)';
+const provisional: Array<[kpiCode: string, lower: string, upper: string, unit: string]> = [
+  ['born_per_farrowing', '14', '16', 'piglets'],
+  ['weaned_per_farrowing', '12', '13', 'piglets'],
+  ['pre_weaning_mortality_pct', '10', '14', '%'],
+  ['weaner_mortality_pct', '2', '4', '%'],
+  ['farrowings_per_sow_year', '2.3', '2.4', 'farrowings'],
+  ['psy', '26', '30', 'piglets'],
+  ['farrowings_to_inseminations_pct', '85', '90', '%'],
+  ['sow_mortality_pct', '3', '6', '%'],
+];
+for (const [kpiCode, lowerBound, upperBound, unit] of provisional) {
+  const existing = await prisma.benchmark.findFirst({
+    where: { kpiCode, countryCode: null, sourceName: PROVISIONAL_SOURCE },
+  });
+  if (!existing) {
+    await prisma.benchmark.create({
+      data: { kpiCode, lowerBound, upperBound, unit, sourceName: PROVISIONAL_SOURCE },
+    });
+  }
+}
+console.log(`Seeded ${provisional.length} provisional benchmark ranges`);
 await prisma.$disconnect();
