@@ -34,6 +34,10 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Deploy
+
+Render Blueprint (`render.yaml`): managed PostgreSQL + Docker API service. Step-by-step guide: [docs/deploy-render.md](docs/deploy-render.md).
+
 ## Roadmap (MVP)
 
 1. [x] Monorepo skeleton, local PostgreSQL, CI
