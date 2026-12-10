@@ -1,0 +1,39 @@
+# Render Blueprint for PROFIT Pig: https://render.com/docs/blueprint-spec
+# Free plan: the API sleeps after 15 min idle; the free database expires 30 days after creation.
+databases:
+  - name: profit-pig-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    databaseName: profit_pig
+    user: profit
+
+services:
+  - type: web
+    name: profit-pig-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerContext: .
+    dockerfilePath: ./apps/api/Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - apps/api/**
+        - workers/intelligence/**
+        - render.yaml
+      ignoredPaths:
+        - "**/*.md"
+        - apps/api/test/**
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: profit-pig-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN_SECONDS
+        value: "3600"
+      - key: INTELLIGENCE_TIMEOUT_MS
+        value: "30000"
