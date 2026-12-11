@@ -20,7 +20,13 @@ from .kpis import FinancialInputs, ProductionTotals, SemenTotals, financial_kpis
 from .models import Issue, KpiResult
 from .recommendations import FEED_SHARE_ALERT_PCT, Benchmark, recommend
 from .reconciliation import pre_weaning_balance, weaner_balance
-from .importers import parse_expenses_xlsx, parse_weekly_production_xlsx
+from .importers import (
+    parse_expenses_csv,
+    parse_expenses_xlsx,
+    parse_weekly_production_csv,
+    parse_weekly_production_xlsx,
+)
+from .importers.csv_tabular import WEEKLY_COUNT_FIELDS as WEEKLY_CSV_FIELDS
 from .importers.production_xlsx import FLOW_FIELDS as WEEKLY_FLOW_FIELDS
 from .scenarios import feed_price_change, piglet_price_change
 
@@ -191,23 +197,33 @@ def handle_simulate(req: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_parse(req: dict[str, Any]) -> dict[str, Any]:
-    """Parse an uploaded workbook into a preview: records + validation issues. Nothing is persisted here."""
+    """Parse an uploaded file (xlsx workbook or flat CSV) into a preview: records + validation issues.
+    Nothing is persisted here."""
     path = req.get("path")
     if not isinstance(path, str) or not path:
         raise RequestError("path is required")
     kind = req.get("kind")
+    fmt = req.get("format") or "xlsx"
+    if fmt not in ("xlsx", "csv"):
+        raise RequestError(f"Unknown file format {fmt!r}")
+    year = _int(req.get("year"), "year")
     try:
         if kind == "weekly_production":
-            result = parse_weekly_production_xlsx(path)
+            result = (parse_weekly_production_csv(path, default_year=year) if fmt == "csv"
+                      else parse_weekly_production_xlsx(path))
             records = [
                 {**asdict(r), "week_start": r.week_start.isoformat()} for r in result.records
             ]
-            columns = [*WEEKLY_FLOW_FIELDS, "pregnant_sows", "weaner_inventory"]
+            columns = (
+                [f for f in WEEKLY_CSV_FIELDS if any(getattr(r, f) is not None for r in result.records)]
+                if fmt == "csv" else [*WEEKLY_FLOW_FIELDS, "pregnant_sows", "weaner_inventory"]
+            )
         elif kind == "expenses":
-            year = _int(req.get("year"), "year")
             if year is None:
                 raise RequestError("year is required for expenses")
-            result = parse_expenses_xlsx(path, year=year, currency=str(req.get("currency") or "EUR"))
+            currency = str(req.get("currency") or "EUR")
+            result = (parse_expenses_csv(path, year=year, currency=currency) if fmt == "csv"
+                      else parse_expenses_xlsx(path, year=year, currency=currency))
             records = [{**asdict(r), "amount": str(r.amount)} for r in result.records]
             columns = ["month", "category_code", "amount"]
         else:
@@ -215,7 +231,7 @@ def handle_parse(req: dict[str, Any]) -> dict[str, Any]:
     except RequestError:
         raise
     except Exception as e:  # unreadable / not an xlsx workbook
-        raise RequestError(f"Cannot read workbook: {type(e).__name__}") from e
+        raise RequestError(f"Cannot read {fmt} file: {type(e).__name__}") from e
     return {
         "records": records,
         "columns": columns,
@@ -224,7 +240,13 @@ def handle_parse(req: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def handle_ping(req: dict[str, Any]) -> dict[str, Any]:
+    """Readiness check used by the API's /health/ready."""
+    return {}
+
+
 HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    "ping": handle_ping,
     "kpis": handle_kpis,
     "economics": handle_economics,
     "simulate": handle_simulate,

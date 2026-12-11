@@ -37,7 +37,13 @@ export class IntelligenceClient {
   async run<T extends WorkerResponse>(
     request: Record<string, unknown>,
   ): Promise<T> {
+    const started = performance.now();
     const { code, stdout, stderr } = await this.exec(JSON.stringify(request));
+    this.logger.log('worker call', {
+      command: request['command'],
+      exitCode: code,
+      durationMs: Math.round(performance.now() - started),
+    });
     let parsed: WorkerResponse;
     try {
       parsed = JSON.parse(stdout) as WorkerResponse;
@@ -52,6 +58,12 @@ export class IntelligenceClient {
         parsed.error ?? 'Calculation rejected',
       );
     return parsed as T;
+  }
+
+  /** Readiness probe: the worker starts and answers. Throws like `run` when it cannot. */
+  async ping(): Promise<{ formulaVersion: string | undefined }> {
+    const res = await this.run({ command: 'ping' });
+    return { formulaVersion: res.formula_version };
   }
 
   private exec(

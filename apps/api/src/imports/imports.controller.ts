@@ -23,6 +23,7 @@ import { MAX_UPLOAD_BYTES } from '../setup-app.js';
 import {
   ImportIdParamsSchema,
   UploadQuerySchema,
+  type ImportFormat,
   type ImportIdParams,
   type UploadQuery,
 } from './imports.schemas.js';
@@ -30,12 +31,31 @@ import { ImportsService } from './imports.service.js';
 
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]); // .xlsx is a ZIP container
 
+/** Do not trust the extension alone (Architecture.md §4): the content must match it too. */
+export function detectFormat(
+  fileName: string,
+  buffer: Buffer,
+): ImportFormat | null {
+  if (/\.xlsx$/i.test(fileName))
+    return buffer.subarray(0, 4).equals(ZIP_MAGIC) ? 'xlsx' : null;
+  if (/\.csv$/i.test(fileName)) {
+    // Plain text: no NUL bytes (binary files) and not a ZIP renamed to .csv.
+    const head = buffer.subarray(0, 8192);
+    return head.length > 0 &&
+      !head.includes(0) &&
+      !head.subarray(0, 4).equals(ZIP_MAGIC)
+      ? 'csv'
+      : null;
+  }
+  return null;
+}
+
 @Controller('farms/:farmId/imports')
 @UseGuards(FarmAccessGuard)
 export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
 
-  /** multipart/form-data with one `file` field (.xlsx, max 5 MB). Returns the validation preview. */
+  /** multipart/form-data with one `file` field (.xlsx or UTF-8 .csv, max 5 MB). Returns the validation preview. */
   @Post()
   @FarmRoles(...WRITE_ROLES)
   async upload(
@@ -59,17 +79,16 @@ export class ImportsController {
         `File exceeds ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`,
       );
     }
-    // Do not trust the extension alone (Architecture.md §4): check the file signature too.
-    if (
-      !/\.xlsx$/i.test(part.filename) ||
-      !buffer.subarray(0, 4).equals(ZIP_MAGIC)
-    ) {
-      throw new BadRequestException('Only .xlsx workbooks are supported');
+    const format = detectFormat(part.filename, buffer);
+    if (!format) {
+      throw new BadRequestException(
+        'Only .xlsx workbooks and UTF-8 .csv files are supported',
+      );
     }
     return this.imports.upload(
       farm.farmId,
       user.id,
-      { fileName: part.filename.slice(0, 255), buffer },
+      { fileName: part.filename.slice(0, 255), buffer, format },
       q,
     );
   }

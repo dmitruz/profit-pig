@@ -70,7 +70,7 @@ def test_parse_rejects_non_workbook(tmp_path):
     bad = tmp_path / "x.xlsx"
     bad.write_text("not a zip")
     resp, code = _call({"command": "parse", "kind": "weekly_production", "path": str(bad)})
-    assert code == 2 and "Cannot read workbook" in resp["error"]
+    assert code == 2 and "Cannot read xlsx file" in resp["error"]
 
 
 def test_semen_kpis_in_kpis_command():
@@ -90,3 +90,8 @@ def test_feed_cost_per_kg_uses_feed_usage_scope_only():
     assert k["feed_cost_per_kg"]["value"] == "0.2500"
     resp, _ = _call({"command": "economics", "financial": {**fin, "feed_usage_cost": None}})
     assert {x["code"]: x for x in resp["kpis"]}["feed_cost_per_kg"]["value"] is None
+
+
+def test_ping_reports_formula_version():
+    resp, code = _call({"command": "ping"})
+    assert code == 0 and resp["ok"] and resp["formula_version"]

@@ -5,7 +5,11 @@ export const ImportIdParamsSchema = z.object({ importId: idParam });
 export type ImportIdParams = z.infer<typeof ImportIdParamsSchema>;
 
 export const UploadQuerySchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('weekly_production') }),
+  z.object({
+    kind: z.literal('weekly_production'),
+    /** CSV only: ISO year for rows that give iso_week without iso_year. */
+    year: z.coerce.number().int().min(2000).max(2100).optional(),
+  }),
   z.object({
     kind: z.literal('expenses'),
     year: z.coerce.number().int().min(2000).max(2100),
@@ -28,7 +32,14 @@ export interface WeeklyRecord {
   piglets_sold: number | null;
   weaner_inventory: number | null;
   source_row: number;
+  // CSV only (null when the column is absent or the source is the weekly workbook)
+  dead_piglets_0_8?: number | null;
+  dead_weaners_9_35?: number | null;
+  sow_inventory?: number | null;
+  opening_weaner_inventory?: number | null;
 }
+
+export type ImportFormat = 'xlsx' | 'csv';
 
 export interface ExpenseRecord {
   year: number;
@@ -50,6 +61,7 @@ export interface ParseIssue {
 
 export interface ValidationReport {
   kind: UploadQuery['kind'];
+  format?: ImportFormat;
   year?: number;
   columns: string[];
   issues: ParseIssue[];

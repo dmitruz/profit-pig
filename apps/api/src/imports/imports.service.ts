@@ -17,6 +17,7 @@ import { Prisma, type Import } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   ExpenseRecord,
+  ImportFormat,
   ParseIssue,
   UploadQuery,
   ValidationReport,
@@ -26,6 +27,7 @@ import type {
 export interface UploadedFile {
   fileName: string;
   buffer: Buffer;
+  format: ImportFormat;
 }
 
 interface ParseResponse extends WorkerResponse {
@@ -71,7 +73,7 @@ export class ImportsService {
     // Stored under a server-chosen name; the client file name is only kept as metadata.
     const dir = path.join(this.uploadDir, farmId.toString());
     await mkdir(dir, { recursive: true });
-    const storedPath = path.join(dir, `${checksum}.xlsx`);
+    const storedPath = path.join(dir, `${checksum}.${file.format}`);
     await writeFile(storedPath, file.buffer);
 
     const imp = await this.prisma.import.create({
@@ -79,7 +81,7 @@ export class ImportsService {
         farmId,
         uploadedBy: userId,
         fileName: file.fileName,
-        fileType: 'xlsx',
+        fileType: file.format,
         fileChecksum: checksum,
       },
     });
@@ -88,15 +90,17 @@ export class ImportsService {
       const res = await this.intelligence.run<ParseResponse>({
         command: 'parse',
         kind: q.kind,
+        format: file.format,
         path: storedPath,
-        ...(q.kind === 'expenses' ? { year: q.year } : {}),
+        ...(q.year !== undefined ? { year: q.year } : {}),
         currency: (
           await this.prisma.farm.findUniqueOrThrow({ where: { id: farmId } })
         ).currency,
       });
       const report: ValidationReport = {
         kind: q.kind,
-        ...(q.kind === 'expenses' ? { year: q.year } : {}),
+        format: file.format,
+        ...(q.year !== undefined ? { year: q.year } : {}),
         columns: res.columns,
         issues: res.issues,
         records: res.records,
@@ -238,6 +242,10 @@ function weeklyData(r: WeeklyRecord) {
     pigletsWeaned: pick(r.piglets_weaned),
     pigletsSold: pick(r.piglets_sold),
     closingWeanerInventory: pick(r.weaner_inventory), // "weaners on farm" at week end
+    deadPiglets0To8: pick(r.dead_piglets_0_8 ?? null),
+    deadWeaners9To35: pick(r.dead_weaners_9_35 ?? null),
+    sowInventory: pick(r.sow_inventory ?? null),
+    openingWeanerInventory: pick(r.opening_weaner_inventory ?? null),
   };
 }
 
