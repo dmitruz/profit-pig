@@ -269,7 +269,7 @@ describe('farm data: production, expenses, sales (e2e)', () => {
         })
         .expect(404);
 
-      // grant viewer role directly (membership API comes later)
+      // viewer role granted directly in the DB: the guard still enforces roles
       await app.get(PrismaService).userFarmAccess.create({
         data: {
           farmId: BigInt(farmId),
