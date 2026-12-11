@@ -20,8 +20,10 @@ const EnvSchema = z
     /** smtp(s)://user:password@host:port, e.g. from Brevo, Mailgun or AWS SES SMTP. */
     SMTP_URL: z.string().url().optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
-    /** SES region; credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY. */
+    /** SES region and credentials (MAIL_TRANSPORT=ses). */
     AWS_REGION: z.string().min(1).optional(),
+    AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
+    AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     /** Base URL of the web app, used in links sent by email. */
     APP_URL: z.string().url().default('http://localhost:3001'),
     INVITATION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
@@ -32,6 +34,16 @@ const EnvSchema = z
     message: 'SMTP_URL is required when MAIL_TRANSPORT=smtp',
     path: ['SMTP_URL'],
   })
+  .refine(
+    (e) =>
+      e.MAIL_TRANSPORT !== 'ses' ||
+      (e.AWS_REGION && e.AWS_ACCESS_KEY_ID && e.AWS_SECRET_ACCESS_KEY),
+    {
+      message:
+        'AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required when MAIL_TRANSPORT=ses',
+      path: ['AWS_REGION'],
+    },
+  )
   .refine((e) => e.MAIL_TRANSPORT !== 'resend' || e.RESEND_API_KEY, {
     message: 'RESEND_API_KEY is required when MAIL_TRANSPORT=resend',
     path: ['RESEND_API_KEY'],

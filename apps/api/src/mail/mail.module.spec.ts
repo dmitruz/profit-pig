@@ -35,7 +35,12 @@ describe('createTransport', () => {
     ).toBeInstanceOf(ResendTransport);
     expect(
       createTransport(
-        configFor({ MAIL_TRANSPORT: 'ses', AWS_REGION: 'eu-central-1' }),
+        configFor({
+          MAIL_TRANSPORT: 'ses',
+          AWS_REGION: 'eu-central-1',
+          AWS_ACCESS_KEY_ID: 'AKIATEST',
+          AWS_SECRET_ACCESS_KEY: 'secret',
+        }),
       ),
     ).toBeInstanceOf(SesTransport);
   });
@@ -47,5 +52,12 @@ describe('createTransport', () => {
     expect(() => validateEnv({ ...base, MAIL_TRANSPORT: 'resend' })).toThrow(
       /RESEND_API_KEY/,
     );
+    expect(() =>
+      validateEnv({
+        ...base,
+        MAIL_TRANSPORT: 'ses',
+        AWS_REGION: 'eu-central-1',
+      }),
+    ).toThrow(/AWS_ACCESS_KEY_ID/);
   });
 });
