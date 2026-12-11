@@ -30,7 +30,7 @@ export class MembersService {
     return rows.map(toView);
   }
 
-  /** Adds an already registered user. Email invitations for new users come later. */
+  /** Adds an already registered user directly. People without an account get an invitation (invitations module). */
   async add(farmId: bigint, dto: AddMemberDto): Promise<MemberView> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },

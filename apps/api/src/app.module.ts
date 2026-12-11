@@ -9,6 +9,7 @@ import { FeedModule } from './feed/feed.module.js';
 import { FinanceModule } from './finance/finance.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { HealthModule } from './health/health.module.js';
+import { InvitationsModule } from './invitations/invitations.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProductionModule } from './production/production.module.js';
 import { SemenModule } from './semen/semen.module.js';
@@ -31,6 +32,7 @@ import { SalesModule } from './sales/sales.module.js';
     ImportsModule,
     ScenariosModule,
     HealthModule,
+    InvitationsModule,
   ],
 })
 export class AppModule {}

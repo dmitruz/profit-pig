@@ -20,6 +20,11 @@ All routes are under `/api/v1`.
 | POST | `/farms/:farmId/members` | owner | Add a registered user by email as `manager`, `analyst` or `viewer` |
 | PATCH | `/farms/:farmId/members/:userId` | owner | Change a member's role (not the owner's, not your own) |
 | DELETE | `/farms/:farmId/members/:userId` | owner, or the member themselves | Remove a member / leave the farm |
+| POST | `/farms/:farmId/invitations` | owner | Invite an email as `manager`, `analyst` or `viewer`; emails a single-use link (7 days) |
+| GET | `/farms/:farmId/invitations` | owner | Pending invitations |
+| DELETE | `/farms/:farmId/invitations/:invitationId` | owner | Revoke a pending invitation |
+| POST | `/invitations/preview` | public | `{token}` → farm, role, inviter (before sign-in) |
+| POST | `/invitations/accept` | bearer | `{token}` → join the farm; the signed-in email must be the invited one |
 | GET | `/expense-categories` | bearer | Active expense categories |
 | GET | `/farms/:farmId/production/weekly?year=` | farm access | Weekly production rows |
 | PUT | `/farms/:farmId/production/weekly/:isoYear/:isoWeek` | owner/manager | Upsert one ISO week (idempotent) |
@@ -68,6 +73,10 @@ All routes are under `/api/v1`.
   `LOG_FORMAT=json` writes one JSON object per line: an access line per request (method, route, status,
   duration, user id) and a `worker call` line per Python call (command, duration). Passwords, tokens and
   `authorization` are redacted. Health probes log at `debug`.
+- **Invitations:** only the SHA-256 of the token is stored. The link is `APP_URL/invitations/accept#token=…`
+  (fragment: never sent to a server or logged) and the API takes the token in the body, not the URL.
+  Inviting the same email again revokes the earlier link. With `MAIL_TRANSPORT=log`, or when sending fails,
+  the API returns `acceptUrl` to the owner to share by hand. Email uses `@nestjs/mail` (SMTP, Resend or SES).
 - **Missing is not zero:** no weeks or no sales in the period give `null` inputs and `missing_input` KPIs.
 - **Imports (Architecture.md §4):** upload → file signature check (not just the extension) → Python parser
   builds records + issues → user reviews → commit. Nothing touches farm data before commit. Errors block the

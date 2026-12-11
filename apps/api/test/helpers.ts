@@ -2,7 +2,7 @@ import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -24,10 +24,12 @@ if (!dbName.endsWith('_test')) {
   );
 }
 
-export async function createTestApp(): Promise<NestFastifyApplication> {
-  const moduleRef = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+export async function createTestApp(
+  customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) => b,
+): Promise<NestFastifyApplication> {
+  const moduleRef = await customize(
+    Test.createTestingModule({ imports: [AppModule] }),
+  ).compile();
   const app = await setupApp(
     moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
@@ -42,7 +44,7 @@ export async function resetDb(app: NestFastifyApplication): Promise<void> {
   await app
     .get(PrismaService)
     .$executeRawUnsafe(
-      'TRUNCATE users, farms, user_farm_access, imports, weekly_production, expenses, sales RESTART IDENTITY CASCADE',
+      'TRUNCATE users, farms, farm_invitations, user_farm_access, imports, weekly_production, expenses, sales RESTART IDENTITY CASCADE',
     );
 }
 
