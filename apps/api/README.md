@@ -8,6 +8,8 @@ All routes are under `/api/v1`.
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/health` | public | API + database check |
+| GET | `/health/live` | public | Liveness: process is up (no dependencies) |
+| GET | `/health/ready` | public | Readiness: database + intelligence worker (Render health check) |
 | POST | `/auth/register` | public | Create user, returns `{ user, accessToken }` |
 | POST | `/auth/login` | public | Returns `{ user, accessToken }` |
 | GET | `/auth/me` | bearer | Current user |
@@ -61,6 +63,11 @@ All routes are under `/api/v1`.
 - **Recommendations:** transparent rules in the worker (`profit_analytics.recommendations`), no ML. KPI outside
   its range (priority by relative gap), semen wastage ≥10 %, negative operating margin, feed share > 60 %
   (rule of thumb), plus data-quality items (reconciliation gaps, estimated sow inventory, missing inputs).
+- **Observability:** every request gets an id (`x-request-id` from the caller if it is safe, otherwise a UUID),
+  echoed in the response header and added to every log line written while the request runs (AsyncLocalStorage).
+  `LOG_FORMAT=json` writes one JSON object per line: an access line per request (method, route, status,
+  duration, user id) and a `worker call` line per Python call (command, duration). Passwords, tokens and
+  `authorization` are redacted. Health probes log at `debug`.
 - **Missing is not zero:** no weeks or no sales in the period give `null` inputs and `missing_input` KPIs.
 - **Imports (Architecture.md §4):** upload → file signature check (not just the extension) → Python parser
   builds records + issues → user reviews → commit. Nothing touches farm data before commit. Errors block the

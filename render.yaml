@@ -16,7 +16,7 @@ services:
     region: frankfurt
     dockerContext: .
     dockerfilePath: ./apps/api/Dockerfile
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /api/v1/health/ready
     autoDeploy: true
     buildFilter:
       paths:

@@ -8,7 +8,7 @@ import { FarmsModule } from './farms/farms.module.js';
 import { FeedModule } from './feed/feed.module.js';
 import { FinanceModule } from './finance/finance.module.js';
 import { ImportsModule } from './imports/imports.module.js';
-import { HealthController } from './health/health.controller.js';
+import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProductionModule } from './production/production.module.js';
 import { SemenModule } from './semen/semen.module.js';
@@ -30,7 +30,7 @@ import { SalesModule } from './sales/sales.module.js';
     AnalyticsModule,
     ImportsModule,
     ScenariosModule,
+    HealthModule,
   ],
-  controllers: [HealthController],
 })
 export class AppModule {}

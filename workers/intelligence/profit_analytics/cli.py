@@ -240,7 +240,13 @@ def handle_parse(req: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def handle_ping(req: dict[str, Any]) -> dict[str, Any]:
+    """Readiness check used by the API's /health/ready."""
+    return {}
+
+
 HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    "ping": handle_ping,
     "kpis": handle_kpis,
     "economics": handle_economics,
     "simulate": handle_simulate,

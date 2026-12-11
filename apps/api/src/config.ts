@@ -8,6 +8,13 @@ const EnvSchema = z.object({
   INTELLIGENCE_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   UPLOAD_DIR: z.string().min(1).default('./uploads'),
   PORT: z.coerce.number().int().positive().default(3000),
+  /** json: one JSON object per line (production log collectors); pretty: readable local output. */
+  LOG_FORMAT: z.enum(['json', 'pretty']).default('json'),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose'])
+    .default('log'),
+  /** Seconds a successful worker readiness check is reused by /health/ready. */
+  HEALTH_WORKER_CACHE_SECONDS: z.coerce.number().int().min(0).default(60),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
