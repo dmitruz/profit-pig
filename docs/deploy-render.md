@@ -75,17 +75,3 @@ docker run --rm -p 3000:3000 \
 ```
 
 Джерела: [Render Blueprint spec](https://render.com/docs/blueprint-spec), [Render free plan](https://render.com/docs/free).
-
-## Email-запрошення
-
-За замовчуванням `MAIL_TRANSPORT=log`: листи не надсилаються, а API повертає власнику посилання-запрошення (`acceptUrl`), яке можна переслати вручну.
-Щоб надсилати справжні листи, в Render → `profit-pig-api` → **Environment** додай:
-
-| Змінна | Значення |
-|---|---|
-| `MAIL_TRANSPORT` | `smtp`, `resend` або `ses` |
-| `MAIL_FROM` | напр. `PROFIT Pig <no-reply@твій-домен>` (домен має бути підтверджений у провайдера) |
-| `SMTP_URL` | для `smtp`: `smtp://user:password@host:587` |
-| `RESEND_API_KEY` | для `resend` |
-| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | для `ses` |
-| `APP_URL` | адреса вебзастосунку, на яку веде посилання в листі |
