@@ -45,7 +45,7 @@ Render Blueprint (`render.yaml`): managed PostgreSQL + Docker API service. Step-
 3. [x] Prisma schema & migrations on PostgreSQL (users, farms, access, expenses, sales, weekly production, imports)
 4. [x] NestJS API: auth, farms, farm-level access control
 5. [x] API: production / expenses / sales, `/kpis`, `/economics` (calls the intelligence worker)
-6. [x] Excel import flow: upload -> preview & validation report -> commit (CSV later)
+6. [x] Excel and CSV import flow: upload -> preview & validation report -> commit
 7. [ ] Next.js dashboard: KPI cards with provisional ranges, expense shares, weekly trends
 8. [x] What-if scenarios (feed price, piglet price) with saved scenarios
 9. [x] Rule-based recommendations; benchmark ranges stored in the database (provisional until verified)

@@ -32,7 +32,7 @@ All routes are under `/api/v1`.
 | GET | `/farms/:farmId/economics?from=&to=` | farm access | Financial KPIs (revenue, expenses, surplus, cost per piglet, shares) |
 | GET | `/farms/:farmId/recommendations?from=&to=` | farm access | Prioritised rule-based recommendations, each with its KPI, range and potential |
 | GET | `/benchmarks?countryCode=&farmType=&kpiCode=&includeRetired=` | signed in | Benchmark ranges (reference data) |
-| POST | `/farms/:farmId/imports?kind=weekly_production` or `?kind=expenses&year=2025` | owner/manager | Upload `.xlsx` (multipart `file`, ≤5 MB) → validation preview |
+| POST | `/farms/:farmId/imports?kind=weekly_production` or `?kind=expenses&year=2025` | owner/manager | Upload `.xlsx` or UTF-8 `.csv` (multipart `file`, ≤5 MB) → validation preview. CSV weekly files may pass `&year=` for rows with `iso_week` only |
 | GET | `/farms/:farmId/imports[/:importId]` | farm access | Import history / report with issues and preview |
 | POST | `/farms/:farmId/imports/:importId/commit` | owner/manager | Write validated records (one transaction) |
 | GET | `/farms/:farmId/scenarios[/:scenarioId]` | farm access | Saved scenarios (detail includes the baseline used) |
@@ -65,7 +65,9 @@ All routes are under `/api/v1`.
 - **Imports (Architecture.md §4):** upload → file signature check (not just the extension) → Python parser
   builds records + issues → user reviews → commit. Nothing touches farm data before commit. Errors block the
   commit, warnings do not. Every imported row stores `sourceImportId`. A file already committed (same SHA-256)
-  is refused. Files are stored under `UPLOAD_DIR/<farmId>/<sha256>.xlsx`.
+  is refused. Files are stored under `UPLOAD_DIR/<farmId>/<sha256>.<xlsx|csv>`.
+  CSV files are flat tables (one header row); the accepted columns are documented in
+  `workers/intelligence/profit_analytics/importers/csv_tabular.py`. Columns absent from a CSV keep their stored values.
 - **Source data is never altered:** mismatches (e.g. quantity × price vs total) are returned as `warnings`.
 - **Validation:** Zod schemas + Nest's `StandardSchemaValidationPipe`; env vars validated at startup.
 - **Tests:** Vitest + Supertest (NestJS 12 default; the PROFIT stack doc names Jest, Vitest is also its web test runner).

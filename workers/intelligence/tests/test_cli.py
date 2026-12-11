@@ -70,7 +70,7 @@ def test_parse_rejects_non_workbook(tmp_path):
     bad = tmp_path / "x.xlsx"
     bad.write_text("not a zip")
     resp, code = _call({"command": "parse", "kind": "weekly_production", "path": str(bad)})
-    assert code == 2 and "Cannot read workbook" in resp["error"]
+    assert code == 2 and "Cannot read xlsx file" in resp["error"]
 
 
 def test_semen_kpis_in_kpis_command():

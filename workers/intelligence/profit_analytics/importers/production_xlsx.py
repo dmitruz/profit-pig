@@ -53,6 +53,11 @@ class WeeklyProduction:
     piglets_sold: int | None
     weaner_inventory: int | None
     source_row: int
+    # Not in the weekly workbook; filled by the CSV importer when the columns are present.
+    dead_piglets_0_8: int | None = None
+    dead_weaners_9_35: int | None = None
+    sow_inventory: int | None = None
+    opening_weaner_inventory: int | None = None
 
 
 def _int_or_none(v: object, field: str, row: int, issues: list[Issue]) -> int | None:
