@@ -5,8 +5,14 @@ export const SESSION_COOKIE = "pp_session";
 /** The API issues 1-hour tokens; the cookie lives exactly as long. */
 export const SESSION_MAX_AGE_SECONDS = 60 * 60;
 
+/**
+ * API_URL wins; on Render, API_HOST holds the API service's public hostname
+ * (its RENDER_EXTERNAL_HOSTNAME, wired in render.yaml).
+ */
 export function apiBaseUrl(): string {
-  return (process.env.API_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const host = process.env.API_HOST;
+  const url = process.env.API_URL ?? (host ? `https://${host}` : "http://localhost:3000");
+  return url.replace(/\/+$/, "");
 }
 
 export const sessionCookieOptions = {

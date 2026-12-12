@@ -1,6 +1,6 @@
 # Деплой на Render
 
-Інструкція, як розгорнути API PROFIT Pig на [Render](https://render.com) з файлу `render.yaml` (Render Blueprint).
+Інструкція, як розгорнути API і веб-додаток PROFIT Pig на [Render](https://render.com) з файлу `render.yaml` (Render Blueprint).
 
 ## Що створюється
 
@@ -8,8 +8,9 @@
 |---|---|---|---|
 | `profit-pig-db` | PostgreSQL 17 | free | База даних (регіон Frankfurt) |
 | `profit-pig-api` | Web Service (Docker) | free | NestJS API + Python-воркер `profit_analytics` в одному контейнері |
+| `profit-pig-web` | Web Service (Node 22) | free | Next.js застосунок для фермера (`apps/web`) |
 
-Фронтенд (`apps/web`, Next.js) ще не написаний, тому в Blueprint його поки немає. Коли з'явиться, додамо другий сервіс.
+Веб-сервер звертається до API за його публічною адресою: Render передає її у змінну `API_HOST` (це `RENDER_EXTERNAL_HOSTNAME` сервісу API). Браузер бачить лише веб-додаток, тому CORS не потрібен.
 
 Під час кожного запуску контейнер виконує `prisma migrate deploy` і `prisma db seed` (обидва безпечно запускати повторно), а потім стартує API. На безкоштовному плані Render немає `preDeployCommand`, тому міграції йдуть у `docker-entrypoint.sh`.
 
@@ -27,6 +28,17 @@
    Render сам перевіряє `/api/v1/health/ready` (база + Python-воркер): якщо воркер не стартує, деплой не стане Live.
    Логи в Render (вкладка **Logs**) у форматі JSON, кожен запит має `requestId`; той самий id є в заголовку відповіді `x-request-id`.
 
+## Додати веб-додаток до вже створеного Blueprint
+
+Якщо Blueprint уже працює (API Live), після мерджу PR з новим `render.yaml`:
+
+1. Render Dashboard → **Blueprints** → `profit-pig`.
+2. Якщо Render не застосував зміни сам, натисни **Manual Sync** (або **Sync**). Він покаже новий ресурс `profit-pig-web`. Підтвердь.
+3. Зачекай, поки `profit-pig-web` стане **Live** (збірка 3–5 хвилин). Адреса буде вгорі сторінки сервісу, наприклад `https://profit-pig-web.onrender.com`.
+4. Відкрий її: з'явиться сторінка входу. Натисни **Create an account** і зареєструйся (пароль від 10 символів).
+
+Перший вхід після простою може тривати до 1–2 хвилин: на free-плані засинають і веб, і API.
+
 ## Змінні середовища
 
 Задаються автоматично з `render.yaml`, вручну нічого вводити не потрібно:
@@ -39,6 +51,8 @@
 | `INTELLIGENCE_TIMEOUT_MS` | `30000` (більше, ніж локально, бо free-інстанс повільний) |
 | `PORT` | Render задає сам, API його читає |
 | `INTELLIGENCE_PYTHON` | Зашитий у Dockerfile: `/opt/venv/bin/python` |
+| `API_HOST` (web) | Публічна адреса `profit-pig-api`, з `render.yaml` |
+| `NODE_VERSION` (web) | `22` |
 
 ## Перевірка API (приклад)
 
@@ -63,7 +77,7 @@ curl -X POST $API/farms -H "authorization: Bearer <accessToken>" \
 
 ## Автодеплой
 
-`autoDeploy: true`: кожен push у `main`, що змінює `apps/api/**`, `workers/intelligence/**` або `render.yaml`, автоматично перезбирає API. Зміни лише в `.md` файлах деплой не запускають.
+`autoDeploy: true`: кожен push у `main`, що змінює `apps/api/**`, `workers/intelligence/**` або `render.yaml`, автоматично перезбирає API, а зміни в `apps/web/**` перезбирають веб. Зміни лише в `.md` файлах деплой не запускають.
 
 ## Локальна збірка того самого образу
 

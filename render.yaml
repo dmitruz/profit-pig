@@ -1,5 +1,5 @@
 # Render Blueprint for PROFIT Pig: https://render.com/docs/blueprint-spec
-# Free plan: the API sleeps after 15 min idle; the free database expires 30 days after creation.
+# Free plan: web services sleep after 15 min idle; the free database expires 30 days after creation.
 databases:
   - name: profit-pig-db
     plan: free
@@ -37,3 +37,30 @@ services:
         value: "3600"
       - key: INTELLIGENCE_TIMEOUT_MS
         value: "30000"
+
+  - type: web
+    name: profit-pig-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: apps/web
+    buildCommand: npx -y npm@11 ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /login
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - apps/web/**
+      ignoredPaths:
+        - "**/*.md"
+        - "**/*.test.ts"
+        - "**/*.test.tsx"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Public hostname of the API service; the web server calls it over HTTPS.
+      - key: API_HOST
+        fromService:
+          name: profit-pig-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
