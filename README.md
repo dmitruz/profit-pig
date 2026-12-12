@@ -1,51 +1,170 @@
 # PROFIT Pig
 
-Pig-farm (sow-to-weaner) profitability and decision-intelligence app, a module of **PROFIT by Kerdava**.
-This repository is a working prototype; it is planned to move into the `kerdava-hq` organisation later.
+**Profitability and decision support for sow-to-weaner pig farms.** A module of **PROFIT by Kerdava**.
 
-Design documents (architecture, KPI definitions, database schema) live in the PROFIT docs repository;
-see [docs/README.md](docs/README.md).
+A farmer enters what happened in the herd each week, plus monthly costs and sales. PROFIT Pig turns that into
+herd KPIs compared with target ranges, the money result (including the cost and price of each sold piglet),
+and a short, prioritised list of what to look at first.
 
-## Stack
+- Web app: https://profit-pig-web.onrender.com (free Render plan: the first request after idle takes 1–2 minutes)
+- API: https://profit-pig-api.onrender.com/api/v1/health
 
-Follows the accepted PROFIT stack (`kerdava-hq/PROFIT` -> `docs/engineering/technology-stack.md`).
+This repository is a working prototype. It is planned to move into the `kerdava-hq` organisation later.
 
-| Part | Tech | Folder | Status |
-|---|---|---|---|
-| Web | Next.js + React + TypeScript, TanStack Query, Tailwind | `apps/web/` | first version: sign-in, data entry, overview |
-| API | NestJS (Fastify adapter) + Prisma | `apps/api/` | auth + farms done |
-| Database | PostgreSQL 17 | `docker-compose.yml` | local dev ready |
-| Intelligence | Python worker: KPI formulas, import validation, scenarios | `workers/intelligence/` | **in progress** |
-| Contracts | Shared TS types / Zod schemas | `packages/contracts/` | planned |
+## Who it is for and what it answers
 
-Each business formula has exactly one implementation, in `workers/intelligence/`. The API calls it; the web app only displays results.
+One farmer, one farm. No shared access: each account owns exactly one farm and sees only its data.
 
-## Quick start
+| The farmer enters | How often | The app answers |
+|---|---|---|
+| Weekly records: inseminations, farrowings, piglets born / weaned / sold, deaths, sow count | Weekly | Is my herd productive? (PSY, litter size, losses, farrowing rate) |
+| Expenses by category (feed, labour, vet, electricity, ...) | Monthly | Where does the money go? |
+| Sales: piglets, cull sows | Per batch | Do I earn money? What does a piglet cost me, and what do I sell it for? |
+| Optional: Excel/CSV import, feed and semen usage | As needed | What if feed or piglet prices change? |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    farmer([Farmer's browser]) -->|HTTPS| web
+
+    subgraph render[Render, Frankfurt]
+        web["apps/web<br/>Next.js server<br/>(pages + BFF proxy)"]
+        api["apps/api<br/>NestJS + Fastify"]
+        worker["workers/intelligence<br/>Python profit_analytics"]
+        db[(PostgreSQL 17)]
+    end
+
+    web -->|"/api/v1 + Bearer JWT"| api
+    api -->|Prisma| db
+    api -->|"subprocess, JSON over stdin/stdout"| worker
+```
+
+- **Web (`apps/web`)** renders the pages and acts as a backend-for-frontend: it keeps the API token in an
+  httpOnly cookie and forwards `/api/backend/*` to the API. The browser never sees the token, and the API needs no CORS.
+- **API (`apps/api`)** owns users, farms, data entry, imports and access control (JWT, farm-scoped guard).
+  It loads the data for a period from PostgreSQL and asks the worker to calculate.
+- **Intelligence worker (`workers/intelligence`)** holds every business formula: KPIs, reconciliation checks,
+  what-if scenarios, rule-based recommendations, Excel/CSV parsing. It is a Python package called as a CLI
+  (JSON in, JSON out), packed into the same Docker image as the API.
+- **Rule: each formula has exactly one implementation, in the worker.** The API passes data through; the web app only displays results.
+
+A typical request, "show me 2025":
+
+1. The browser asks the web server for `/api/backend/farms/1/recommendations?from=...&to=...`.
+2. The web server adds the token and calls the API.
+3. The API checks the farm belongs to the user, reads weekly records, expenses, sales and benchmark ranges for the period, and sends them to the worker.
+4. The worker returns KPIs (value, unit, formula, data-quality status, target range), reconciliation warnings and recommendations.
+5. The web app shows money, recommendations, KPI cards and expense shares.
+
+## Tech stack
+
+Follows the accepted PROFIT stack (`kerdava-hq/PROFIT` → `docs/engineering/technology-stack.md`).
+
+| Part | Technologies |
+|---|---|
+| Web | Next.js 16 (App Router), React 19, TypeScript, TanStack Query, Tailwind CSS 4 |
+| API | NestJS 12 on Fastify, TypeScript, Prisma 7 (`@prisma/adapter-pg`), Zod validation, JWT auth (scrypt password hashing) |
+| Database | PostgreSQL 17 |
+| Intelligence | Python 3.11+, standard library + `openpyxl` for Excel |
+| Tests | Vitest + Testing Library (web), Vitest + Supertest e2e on a real PostgreSQL (API), pytest (worker) |
+| CI | GitHub Actions: one workflow each for web, API and worker |
+| Hosting | Render Blueprint (`render.yaml`): Docker API, Node web, managed PostgreSQL |
+| Observability | JSON logs with a request id (`x-request-id`), `/health/live` and `/health/ready` (database + worker) |
+
+## Repository layout
+
+```
+apps/
+  web/                    Next.js farmer app (pages, BFF proxy, KPI cards, data entry)
+  api/                    NestJS API
+    prisma/               schema, migrations, seed (expense categories, benchmark ranges)
+    src/                  auth, farms, production, finance, sales, feed, semen, imports,
+                          analytics (kpis, economics, recommendations, simulations),
+                          scenarios, benchmarks, health, observability
+    test/                 e2e tests (Vitest + Supertest, real database)
+workers/
+  intelligence/           Python package profit_analytics
+    profit_analytics/     kpis/, importers/, reconciliation, scenarios, recommendations, cli
+    tests/                pytest, including the 2025 Danish reference farm
+packages/contracts/       planned: shared TypeScript/Zod contracts
+docs/                     stack decision, data findings, Render deploy guide
+render.yaml               Render Blueprint
+docker-compose.yml        local PostgreSQL
+```
+
+## Data model
+
+PostgreSQL tables (Prisma models): `User`, `Farm`, `UserFarmAccess`, `WeeklyProduction` (one row per ISO week),
+`ExpenseCategory`, `Expense`, `Sale`, `FeedUsage`, `SemenUsage`, `Import`, `Scenario`, `Benchmark`.
+Money is stored as `DECIMAL` and travels as decimal strings, never as floating point.
+
+## API overview
+
+All routes are under `/api/v1` and need a JWT unless noted.
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/register`, `POST /auth/login` (public), `GET /auth/me` |
+| Farm | `GET /farms`, `POST /farms`, `GET /farms/:farmId` |
+| Weekly records | `GET/PUT/DELETE /farms/:farmId/production/weekly/:isoYear/:isoWeek` |
+| Money | `/farms/:farmId/expenses`, `/farms/:farmId/sales`, `GET /expense-categories` |
+| Inputs | `/farms/:farmId/feed-usage`, `/farms/:farmId/semen-usage` |
+| Import | `POST /farms/:farmId/imports` (Excel/CSV upload → preview), `POST .../imports/:importId/commit` |
+| Insights | `GET /farms/:farmId/kpis`, `/economics`, `/recommendations`, `POST /simulations`, `/scenarios` |
+| Reference | `GET /benchmarks` |
+| Health | `GET /health`, `/health/live`, `/health/ready` (public) |
+
+## Run locally
+
+Requirements: Node 22, Python 3.11+, Docker (or a local PostgreSQL 17).
 
 ```bash
-# database
+# 1. database
 cp .env.example .env
 docker compose up -d postgres
 
-# intelligence worker
+# 2. intelligence worker
 cd workers/intelligence
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-pytest
+pip install -e ".[dev]" && pytest
+cd ../..
+
+# 3. API on :3000 (see apps/api/README.md for the env vars)
+cd apps/api
+npx -y npm@11 ci
+npx prisma migrate deploy && npx prisma db seed
+npm run start:dev
+cd ../..
+
+# 4. web app
+cd apps/web
+cp .env.example .env.local        # API_URL=http://localhost:3000
+npx -y npm@11 ci
+npm run dev                        # opens on the next free port, e.g. :3001
 ```
+
+npm 10 crashes on install in this repo (arborist), so installs use `npx -y npm@11`.
 
 ## Deploy
 
-Render Blueprint (`render.yaml`): managed PostgreSQL + Docker API service. Step-by-step guide: [docs/deploy-render.md](docs/deploy-render.md).
+`render.yaml` creates the database, the API (Docker, runs migrations and seed on start) and the web app.
+Pushes to `main` redeploy whichever part changed. Step-by-step guide: [docs/deploy-render.md](docs/deploy-render.md).
+Free-plan limits: services sleep after 15 minutes idle, and the free database expires after 30 days.
 
-## Roadmap (MVP)
+## Status
 
-1. [x] Monorepo skeleton, local PostgreSQL, CI
-2. [x] Intelligence worker: production & financial KPIs, reconciliation checks, what-if formulas, Excel importers
-3. [x] Prisma schema & migrations on PostgreSQL (users, farms, access, expenses, sales, weekly production, imports)
-4. [x] NestJS API: auth, farms, farm-level access control
-5. [x] API: production / expenses / sales, `/kpis`, `/economics` (calls the intelligence worker)
-6. [x] Excel and CSV import flow: upload -> preview & validation report -> commit
-7. [x] Next.js dashboard: KPI cards with provisional ranges, expense shares, guided data entry (weekly trends and import UI next)
-8. [x] What-if scenarios (feed price, piglet price) with saved scenarios
-9. [x] Rule-based recommendations; benchmark ranges stored in the database (provisional until verified)
+Done: auth and farms, weekly/expense/sales entry, Excel and CSV import (API), KPIs and economics, what-if scenarios,
+rule-based recommendations with provisional benchmark ranges, observability, Render deploy, farmer web app.
+
+Next:
+
+- Annualise per-sow-per-year KPIs in the worker for periods shorter than a year (today the web app waits for a full year).
+- Web screens for import, what-if scenarios and weekly trend charts.
+- Verify the benchmark ranges (they are provisional working targets).
+- Move to `kerdava-hq` and a paid database before real farm data goes in.
+
+## Documentation
+
+Design documents (architecture, KPI definitions, schema) live in `kerdava-hq/PROFIT` under `pigs/database`.
+See [docs/README.md](docs/README.md) for the stack decision and known data findings, and each app's own README for details.
