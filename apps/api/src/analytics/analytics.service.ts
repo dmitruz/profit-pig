@@ -1,9 +1,13 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { BenchmarksService } from '../benchmarks/benchmarks.service.js';
-import { fromIsoDate } from '../common/schemas.js';
+import { fromIsoDate, toIsoDate } from '../common/schemas.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { PeriodQuery, SimulationDto } from './analytics.schemas.js';
+import type {
+  ForecastQuery,
+  PeriodQuery,
+  SimulationDto,
+} from './analytics.schemas.js';
 import {
   IntelligenceClient,
   type WorkerResponse,
@@ -128,6 +132,38 @@ export class AnalyticsService {
       kpis: res.kpis,
       issues: res.issues,
     };
+  }
+
+  /** Forecast from every recorded week of the farm; the worker picks the model by backtest. */
+  async forecast(farmId: bigint, q: ForecastQuery) {
+    const rows = await this.prisma.weeklyProduction.findMany({
+      where: { farmId },
+      orderBy: { weekStart: 'asc' },
+      select: {
+        weekStart: true,
+        inseminations: true,
+        farrowings: true,
+        pigletsBorn: true,
+        pigletsWeaned: true,
+        pigletsSold: true,
+      },
+    });
+    const res = await this.intelligence.run<
+      WorkerResponse & { forecast: Record<string, unknown> }
+    >({
+      command: 'forecast',
+      target: q.target,
+      horizon: q.horizon,
+      weeks: rows.map((r) => ({
+        week_start: toIsoDate(r.weekStart),
+        inseminations: r.inseminations,
+        farrowings: r.farrowings,
+        piglets_born: r.pigletsBorn,
+        piglets_weaned: r.pigletsWeaned,
+        piglets_sold: r.pigletsSold,
+      })),
+    });
+    return { formulaVersion: res.formula_version, ...res.forecast };
   }
 
   async simulate(farmId: bigint, dto: SimulationDto) {

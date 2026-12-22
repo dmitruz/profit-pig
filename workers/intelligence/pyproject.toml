@@ -9,6 +9,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# notebooks/ only; the worker itself needs none of these
+notebooks = ["pandas>=2.2", "matplotlib>=3.9", "statsmodels>=0.14", "jupyterlab>=4"]
 
 [build-system]
 requires = ["setuptools>=68"]

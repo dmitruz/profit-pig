@@ -94,3 +94,33 @@ export type Insights = {
   kpis: Kpi[];
   issues: Issue[];
 };
+
+export type ForecastTarget = "piglets_weaned" | "piglets_sold" | "piglets_born" | "farrowings";
+
+export type ForecastPoint = { week_start: string; iso_year: number; iso_week: number; p10: number; p50: number; p90: number };
+
+export type ForecastScore = {
+  model: string;
+  label: string;
+  mase: number | null;
+  mae: number | null;
+  wape: number | null;
+  bias: number | null;
+  mae_by_h: (number | null)[];
+  coverage: number | null;
+};
+
+export type Forecast = {
+  formulaVersion: string;
+  target: ForecastTarget;
+  horizon: number;
+  status: "ok" | "baseline" | "not_enough_data";
+  weeks_of_history: number;
+  weeks_needed: number;
+  model: string | null;
+  model_label: string | null;
+  points: ForecastPoint[];
+  scores: ForecastScore[];
+  explanation: { lag_weeks?: number; ratio?: number; source?: string; window_weeks?: number; [key: string]: unknown };
+  history: { week_start: string; value: number | null }[];
+};

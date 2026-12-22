@@ -8,6 +8,7 @@ import { expenseShares, findKpi, PRODUCTION_KPIS } from "@/lib/kpi";
 import type { Expense, ExpenseCategory, Insights, Kpi, Recommendation, Sale, WeekRecord } from "@/lib/types";
 import { isoWeekOf, todayIso, yearPeriod } from "@/lib/weeks";
 import { useFarm } from "./farm-context";
+import { ForecastCard } from "./forecast-card";
 import { KpiCard } from "./kpi-card";
 import { Card, ErrorText, Notice, Spinner } from "./ui";
 import { weeksKey } from "./weekly-page";
@@ -75,6 +76,7 @@ export function Dashboard() {
       {listsLoaded && hasData && (
         <>
           <DataStatus counts={counts} weeksSoFar={weeksSoFar} totalWeeks={period.weeks} />
+          {counts.weeks > 0 && <ForecastCard farmId={farm.id} />}
           {insights.isPending && <Spinner label="Calculating your figures…" />}
           <ErrorText error={insights.error} />
           {insights.data && (
