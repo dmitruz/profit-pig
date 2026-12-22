@@ -28,6 +28,7 @@ from .importers import (
 )
 from .importers.csv_tabular import WEEKLY_COUNT_FIELDS as WEEKLY_CSV_FIELDS
 from .importers.production_xlsx import FLOW_FIELDS as WEEKLY_FLOW_FIELDS
+from .forecasting import forecast as run_forecast
 from .scenarios import feed_price_change, piglet_price_change
 
 
@@ -240,6 +241,20 @@ def handle_parse(req: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def handle_forecast(req: dict[str, Any]) -> dict[str, Any]:
+    """Weekly forecast for one target with an 80% range, picked by walk-forward backtest.
+    `weeks`: [{"week_start": "2025-01-06", "inseminations": 5, "farrowings": 4, ...}], nulls allowed."""
+    weeks = req.get("weeks")
+    if not isinstance(weeks, list) or not all(isinstance(w, dict) for w in weeks):
+        raise RequestError("weeks must be a list of objects")
+    horizon = _int(req.get("horizon", 8), "horizon")
+    try:
+        result = run_forecast(weeks, str(req.get("target") or ""), horizon if horizon is not None else 8)
+    except ValueError as e:
+        raise RequestError(str(e)) from e
+    return {"forecast": result.to_dict()}
+
+
 def handle_ping(req: dict[str, Any]) -> dict[str, Any]:
     """Readiness check used by the API's /health/ready."""
     return {}
@@ -252,6 +267,7 @@ HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "simulate": handle_simulate,
     "parse": handle_parse,
     "recommend": handle_recommend,
+    "forecast": handle_forecast,
 }
 
 

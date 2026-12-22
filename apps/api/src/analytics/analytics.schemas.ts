@@ -25,3 +25,16 @@ export const SimulationSchema = z
   })
   .refine(periodOrder, { message: 'to must not be before from', path: ['to'] });
 export type SimulationDto = z.infer<typeof SimulationSchema>;
+
+export const FORECAST_TARGETS = [
+  'farrowings',
+  'piglets_born',
+  'piglets_weaned',
+  'piglets_sold',
+] as const;
+
+export const ForecastQuerySchema = z.object({
+  target: z.enum(FORECAST_TARGETS).default('piglets_weaned'),
+  horizon: z.coerce.number().int().min(1).max(16).default(8),
+});
+export type ForecastQuery = z.infer<typeof ForecastQuerySchema>;

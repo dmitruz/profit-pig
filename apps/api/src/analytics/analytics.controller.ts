@@ -13,7 +13,9 @@ import {
   type FarmContext,
 } from '../farms/farm-access.guard.js';
 import {
+  ForecastQuerySchema,
   PeriodQuerySchema,
+  type ForecastQuery,
   SimulationSchema,
   type PeriodQuery,
   type SimulationDto,
@@ -50,6 +52,18 @@ export class AnalyticsController {
     @Query({ schema: PeriodQuerySchema }) q: PeriodQuery,
   ) {
     return this.analytics.recommendations(farm.farmId, q);
+  }
+
+  /**
+   * Weekly forecast with an 80% range from all recorded weeks. The worker backtests simple models
+   * (naive, moving average, exponential smoothing, sow-cycle) and returns the best one that beats naive.
+   */
+  @Get('forecast')
+  forecast(
+    @CurrentFarm() farm: FarmContext,
+    @Query({ schema: ForecastQuerySchema }) q: ForecastQuery,
+  ) {
+    return this.analytics.forecast(farm.farmId, q);
   }
 
   /** What-if calculation against the period baseline. Not persisted (saved scenarios come later). */
